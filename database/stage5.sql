@@ -64,10 +64,13 @@ $$;
 revoke all on function public.get_my_store_analytics(text) from public,anon;
 grant execute on function public.get_my_store_analytics(text) to authenticated;
 
+drop policy if exists "store owners read own analytics" on public.store_analytics_events;
 create policy "store owners read own analytics" on public.store_analytics_events for select to authenticated
   using (exists(select 1 from public.stores s where s.id=store_id and s.owner_id=(select auth.uid())));
+drop policy if exists "mall admins read store catalog" on public.stores;
 create policy "mall admins read store catalog" on public.stores for select to authenticated
   using ((auth.jwt()->'app_metadata'->>'mall_admin')='true');
+drop policy if exists "mall admins read analytics" on public.store_analytics_events;
 create policy "mall admins read analytics" on public.store_analytics_events for select to authenticated
   using ((auth.jwt()->'app_metadata'->>'mall_admin')='true');
 
