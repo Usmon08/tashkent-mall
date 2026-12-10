@@ -53,6 +53,10 @@ create table if not exists public.payment_requests (
   updated_at timestamptz not null default now()
 );
 create index if not exists payment_requests_user_created_idx on public.payment_requests(user_id, created_at desc);
+create index if not exists payment_requests_pending_idx on public.payment_requests(created_at desc) where status = 'pending';
+create index if not exists stores_owner_id_idx on public.stores(owner_id);
+create index if not exists user_store_visits_store_id_idx on public.user_store_visits(store_id);
+create index if not exists user_task_completions_task_id_idx on public.user_task_completions(task_id);
 alter table public.payment_requests enable row level security;
 revoke all on public.payment_requests from anon, authenticated;
 grant select on public.payment_requests to authenticated;
