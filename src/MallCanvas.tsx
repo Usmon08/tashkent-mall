@@ -4,7 +4,16 @@ import type { StorefrontData } from './types'
 import type { MallPlayer, MallReaction } from './useMallPresence'
 import type { Product } from './catalog'
 
+export type SceneQuality = 'low' | 'medium' | 'high'
+
+const qualitySettings = {
+  low: { dpr: 1, antialias: false, shadows: false },
+  medium: { dpr: 1.25, antialias: true, shadows: false },
+  high: { dpr: 1.75, antialias: true, shadows: true },
+}
+
 type Props = {
+  quality: SceneQuality
   character: string | null
   selectedStore: string | null
   onSelectStore: (id: string) => void
@@ -23,8 +32,9 @@ type Props = {
 }
 
 export default function MallCanvas(props: Props) {
-  return <Canvas shadows dpr={[1, 1.5]} camera={{ position: [0, 4, 9], fov: 56 }} gl={{ antialias: true, powerPreference: 'high-performance' }}>
-    <Mall floor={props.floor} selectedStore={props.selectedStore} onSelectStore={props.onSelectStore} collectedCoinIds={props.collectedCoinIds} onCollectCoin={props.onCollectCoin} storefronts={props.storefronts} products={props.products} promoSlots={props.promoSlots}/>
+  const settings = qualitySettings[props.quality]
+  return <Canvas shadows={settings.shadows} dpr={settings.dpr} camera={{ position: [0, 4, 9], fov: 56 }} gl={{ antialias: settings.antialias, powerPreference: props.quality === 'low' ? 'low-power' : 'default' }}>
+    <Mall detailed={props.quality !== 'low'} floor={props.floor} selectedStore={props.selectedStore} onSelectStore={props.onSelectStore} collectedCoinIds={props.collectedCoinIds} onCollectCoin={props.onCollectCoin} storefronts={props.storefronts} products={props.products} promoSlots={props.promoSlots}/>
     <Avatar character={props.character} input={props.input} yaw={props.yaw} floor={props.floor} onNearStore={props.onNearStore} onPosition={props.onPosition}/>
     {props.players.map((player) => <RemoteAvatar key={player.userId} player={player} reaction={props.reactions.find((item) => item.userId === player.userId)}/>)}
   </Canvas>

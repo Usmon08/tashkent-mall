@@ -94,15 +94,15 @@ function CoinPickup({ id, collected, onCollect }: { id: string; collected: boole
   </group>
 }
 
-export function Mall({ floor: currentFloor, selectedStore, onSelectStore, collectedCoinIds, onCollectCoin, storefronts = {}, products = [], promoSlots = [] }: { floor: number; selectedStore: string | null; onSelectStore: (id: string) => void; collectedCoinIds: string[]; onCollectCoin: (id: string) => void; storefronts?: Record<string, StorefrontData>; products?: Product[]; promoSlots?: {slot_key: 'atrium'|'escalator'; store_id: string|null}[] }) {
+export function Mall({ detailed, floor: currentFloor, selectedStore, onSelectStore, collectedCoinIds, onCollectCoin, storefronts = {}, products = [], promoSlots = [] }: { detailed: boolean; floor: number; selectedStore: string | null; onSelectStore: (id: string) => void; collectedCoinIds: string[]; onCollectCoin: (id: string) => void; storefronts?: Record<string, StorefrontData>; products?: Product[]; promoSlots?: {slot_key: 'atrium'|'escalator'; store_id: string|null}[] }) {
   const floors = useMemo(() => Array.from({ length: 5 }, (_, i) => i), [])
   return <>
     <color attach="background" args={['#eadfcf']} /><fog attach="fog" args={['#e7dccd', 38, 89]} />
     <hemisphereLight args={['#fff4dd','#a68d77',1.75]}/><directionalLight position={[-16,32,14]} intensity={2.3} color="#fff1da"/>
-    {floors.filter(floor => Math.abs(floor-currentFloor)<=1).map((floor) => <group key={floor} position={[0, floor * floorHeight, 0]}>
+    {floors.filter(floor => Math.abs(floor-currentFloor) <= (detailed ? 1 : 0)).map((floor) => <group key={floor} position={[0, floor * floorHeight, 0]}>
       <GalleryFloor upper={floor>0}/>
       <Text font="/fonts/cormorant-garamond-latin-500-normal.woff" position={[-20.5, 0.25, -20.5]} fontSize={0.9} color="#d9e6f4" anchorX="left" anchorY="middle">{`0${floor + 1} / QAVAT`}</Text>
-      {stores.filter((store) => store.floor === floor + 1).map((store) => <Storefront key={store.id} store={store} storefront={storefronts[store.id]} product={products.find((item) => item.storeId === store.id && !item.isDemo)} active={selectedStore === store.id} onSelect={() => onSelectStore(store.id)} />)}
+      {stores.filter((store) => store.floor === floor + 1).map((store) => <Storefront key={store.id} store={store} storefront={storefronts[store.id]} product={detailed ? products.find((item) => item.storeId === store.id && !item.isDemo) : undefined} active={selectedStore === store.id} onSelect={() => onSelectStore(store.id)} />)}
       {floor % 2 === 0 && <CoinPickup id={`hidden-coin-${floor + 1}`} collected={collectedCoinIds.includes(`hidden-coin-${floor + 1}`)} onCollect={onCollectCoin} />}
       {floor < 4 && <><Escalator position={[10, 0, 9]} /><Escalator position={[13, 0, 9]} reverse /><mesh position={[-16, 1.4, -7]}><boxGeometry args={[2.5, 2.8, 2.5]} /><meshStandardMaterial color="#7da1bb" metalness={0.75} roughness={0.2} transparent opacity={0.65} /></mesh></>}
     </group>)}

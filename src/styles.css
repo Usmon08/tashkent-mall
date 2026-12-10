@@ -110,3 +110,6 @@
 .character-entry input {accent-color:#654c33}
 .character-entry button {width:100%;min-height:44px;margin-top:16px;background:#383229;color:white;border:0;border-radius:6px;cursor:pointer}
 .character-entry button:disabled {opacity:.55;cursor:default}
+
+.orbit-quality {display:flex;align-items:center;gap:8px;margin-bottom:5px;color:#504535;font-size:13px}
+.orbit-quality select {min-height:36px;background:#f1ebe0;color:#30281b;border:1px solid #a38e70;border-radius:5px;padding:0 8px}
