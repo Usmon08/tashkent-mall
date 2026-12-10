@@ -21,6 +21,7 @@ begin
   return new;
 end;
 $$;
+revoke all on function public.create_profile_for_auth_user() from public, anon, authenticated;
 
 drop trigger if exists on_auth_user_created_profile on auth.users;
 create trigger on_auth_user_created_profile after insert on auth.users
@@ -112,9 +113,9 @@ grant insert, update, delete on public.products to authenticated;
 grant select on public.user_task_completions, public.user_store_visits, public.user_coin_collections to authenticated;
 
 drop policy if exists "read own profile" on public.profiles;
-create policy "read own profile" on public.profiles for select to authenticated using (id = auth.uid());
+create policy "read own profile" on public.profiles for select to authenticated using (id = (select auth.uid()));
 drop policy if exists "edit own nickname" on public.profiles;
-create policy "edit own nickname" on public.profiles for update to authenticated using (id = auth.uid()) with check (id = auth.uid());
+create policy "edit own nickname" on public.profiles for update to authenticated using (id = (select auth.uid())) with check (id = (select auth.uid()));
 drop policy if exists "public store catalog" on public.stores;
 create policy "public store catalog" on public.stores for select using (true);
 drop policy if exists "public product catalog" on public.products;
@@ -123,20 +124,20 @@ drop policy if exists "public active tasks" on public.tasks;
 create policy "public active tasks" on public.tasks for select using (is_active);
 drop policy if exists "store owner inserts products" on public.products;
 create policy "store owner inserts products" on public.products for insert to authenticated
-  with check (exists (select 1 from public.stores s where s.id = store_id and s.owner_id = auth.uid()));
+  with check (exists (select 1 from public.stores s where s.id = store_id and s.owner_id = (select auth.uid())));
 drop policy if exists "store owner edits products" on public.products;
 create policy "store owner edits products" on public.products for update to authenticated
-  using (exists (select 1 from public.stores s where s.id = store_id and s.owner_id = auth.uid()))
-  with check (exists (select 1 from public.stores s where s.id = store_id and s.owner_id = auth.uid()));
+  using (exists (select 1 from public.stores s where s.id = store_id and s.owner_id = (select auth.uid())))
+  with check (exists (select 1 from public.stores s where s.id = store_id and s.owner_id = (select auth.uid())));
 drop policy if exists "store owner deletes products" on public.products;
 create policy "store owner deletes products" on public.products for delete to authenticated
-  using (exists (select 1 from public.stores s where s.id = store_id and s.owner_id = auth.uid()));
+  using (exists (select 1 from public.stores s where s.id = store_id and s.owner_id = (select auth.uid())));
 drop policy if exists "read own task completions" on public.user_task_completions;
-create policy "read own task completions" on public.user_task_completions for select to authenticated using (user_id = auth.uid());
+create policy "read own task completions" on public.user_task_completions for select to authenticated using (user_id = (select auth.uid()));
 drop policy if exists "read own store visits" on public.user_store_visits;
-create policy "read own store visits" on public.user_store_visits for select to authenticated using (user_id = auth.uid());
+create policy "read own store visits" on public.user_store_visits for select to authenticated using (user_id = (select auth.uid()));
 drop policy if exists "read own coin collections" on public.user_coin_collections;
-create policy "read own coin collections" on public.user_coin_collections for select to authenticated using (user_id = auth.uid());
+create policy "read own coin collections" on public.user_coin_collections for select to authenticated using (user_id = (select auth.uid()));
 
 create or replace function public.claim_store(p_store_id text)
 returns integer language plpgsql security definer set search_path = public as $$
@@ -230,3 +231,4 @@ revoke all on function public.claim_store(text), public.record_store_visit(text)
 grant execute on function public.claim_store(text), public.record_store_visit(text), public.claim_coin(text), public.claim_mall_task(text), public.purchase_avatar_item(text) to authenticated;
 revoke all on function public.award_task_reward(uuid,text) from public, anon, authenticated;
 grant execute on function public.award_task_reward(uuid,text) to service_role;
+
