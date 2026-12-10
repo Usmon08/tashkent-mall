@@ -169,12 +169,15 @@ function MallExperience() {
   const touchX = useRef<number | null>(null), dragX = useRef<number | null>(null)
   const deepLinkHandled = useRef(false)
   const [statsStoreId, setStatsStoreId] = useState<string | null>(null)
+  const [networkOnline, setNetworkOnline] = useState(navigator.onLine)
   const activeStore = stores.find((store) => store.id === selected)
   const { players, publishPosition, connected: realtimeConnected } = useMallPresence(floor, mall.userId, mall.username, mall.syncMode === 'online')
   const [mineOnly, setMineOnly] = useState(false)
   const floorStores = stores.filter((store) => store.floor === floor + 1 && (!mineOnly || mall.ownedStoreIds.includes(store.id)))
   const openStore = (id: string) => { setSelected(id); void mall.visitStore(id); void mall.trackEvent(id, 'store_visit'); setModal('store') }
   useEffect(() => {
+    const onOnline = () => setNetworkOnline(true), onOffline = () => setNetworkOnline(false)
+    window.addEventListener('online', onOnline); window.addEventListener('offline', onOffline)
     const webApp = window.Telegram?.WebApp
     webApp?.ready?.(); webApp?.expand?.(); webApp?.disableVerticalSwipes?.()
     if (webApp?.safeAreaInset) { document.documentElement.style.setProperty('--tg-safe-top', `${webApp.safeAreaInset.top}px`); document.documentElement.style.setProperty('--tg-safe-bottom', `${webApp.safeAreaInset.bottom}px`) }
@@ -188,7 +191,7 @@ function MallExperience() {
     window.addEventListener('orbit:stats', onStats)
     const back = () => { if (modal) setModal(null); else if (selected) setSelected(null) }
     webApp?.BackButton?.onClick(back); if (modal || selected) webApp?.BackButton?.show(); else webApp?.BackButton?.hide()
-    return () => { window.removeEventListener('orbit:stats', onStats); webApp?.BackButton?.offClick(back) }
+    return () => { window.removeEventListener('orbit:stats', onStats); window.removeEventListener('online', onOnline); window.removeEventListener('offline', onOffline); webApp?.BackButton?.offClick(back) }
   }, [modal, selected, mall.products])
   useEffect(() => {
     const held: Record<string, boolean> = {}
@@ -203,6 +206,7 @@ function MallExperience() {
       <button className="search-trigger" onClick={() => setModal('search')}><Search size={15}/> <span>Do‘kon qidirish</span></button><div className={`sync-pill sync-${mall.syncMode}`}><i/>{mall.syncMode === 'online' ? realtimeConnected ? `JONLI ${players.length + 1}` : 'CLOUD' : mall.syncMode === 'connecting' ? 'ULANMOQDA' : mall.syncMode === 'offline' ? 'OFFLINE' : 'LOCAL'}</div>
       <button className="profile-chip" onClick={() => setModal('profile')}><UserRound size={14}/>{window.Telegram?.WebApp?.initDataUnsafe?.user?.first_name || mall.username}</button><button className="wallet" onClick={() => setModal('tasks')}><Coins size={17}/><b>{mall.coins}</b><span>COIN</span><span className="wallet-add">+</span></button>
     </header>
+    {!networkOnline && <div className="network-banner">Internet aloqasi uzildi. Ayrim ma’lumotlar yangilanmasligi mumkin.</div>}
     <aside className="left-panel"><div className="eyebrow">SAVDO MARKAZI</div><h1>O‘zingizga<br/>yo‘l toping.</h1><p>360° atrofga qarang va sevimli do‘koningizga tashrif buyuring.</p>
       <div className="floor-label"><span>QAVAT</span><b>{String(floor + 1).padStart(2, '0')}</b><i>/ 05</i></div><div className="floor-buttons"><button onClick={() => setFloor((v) => Math.max(0, v - 1))} disabled={floor === 0} aria-label="Pastki qavat"><ArrowDown size={16}/></button><button onClick={() => setFloor((v) => Math.min(4, v + 1))} disabled={floor === 4} aria-label="Yuqori qavat"><ArrowUp size={16}/></button></div>
       <div className="floor-note"><MoveUpRight size={14}/> Lift va eskalatorlar markaziy atrium yonida</div><div className="quick-actions"><button onClick={() => setModal('tasks')}><Coins size={14}/> Vazifalar <span>+coin</span></button><button onClick={() => setModal('cosmetics')}><Sparkles size={14}/> Coin do‘koni</button><button onClick={() => { setSelected(null); setModal('admin') }}><StoreIcon size={14}/> Egalar uchun</button></div>
