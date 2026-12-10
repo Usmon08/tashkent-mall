@@ -46,7 +46,18 @@ function Escalator({ position, reverse = false }: { position: [number, number, n
   </group>
 }
 
-export function Mall({ selectedStore, onSelectStore }: { selectedStore: string | null; onSelectStore: (id: string) => void }) {
+function CoinPickup({ id, collected, onCollect }: { id: string; collected: boolean; onCollect: (id: string) => void }) {
+  const ref = useRef<THREE.Group>(null!)
+  useFrame((state) => { if (ref.current) { ref.current.rotation.y = state.clock.elapsedTime * 1.4; ref.current.position.y = 1.25 + Math.sin(state.clock.elapsedTime * 2.2) * 0.13 } })
+  if (collected) return null
+  return <group ref={ref} position={[0, 1.25, 7]} onClick={(e) => { e.stopPropagation(); onCollect(id) }}>
+    <mesh castShadow><cylinderGeometry args={[0.48, 0.48, 0.14, 24]} /><meshStandardMaterial color="#ffd76b" metalness={0.82} roughness={0.18} emissive="#b97914" emissiveIntensity={0.55} /></mesh>
+    <mesh rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.58, 0.07, 8, 24]} /><meshStandardMaterial color="#fff0a4" metalness={0.8} emissive="#ffbb38" emissiveIntensity={0.5} /></mesh>
+    <Text position={[0, 0, 0.12]} fontSize={0.35} color="#70440e" anchorX="center" anchorY="middle" fontWeight="bold">C</Text>
+  </group>
+}
+
+export function Mall({ selectedStore, onSelectStore, collectedCoinIds, onCollectCoin }: { selectedStore: string | null; onSelectStore: (id: string) => void; collectedCoinIds: string[]; onCollectCoin: (id: string) => void }) {
   const floors = useMemo(() => Array.from({ length: 5 }, (_, i) => i), [])
   return <>
     <color attach="background" args={['#0a1020']} /><fog attach="fog" args={['#0a1020', 58, 105]} />
@@ -61,6 +72,7 @@ export function Mall({ selectedStore, onSelectStore }: { selectedStore: string |
       <mesh position={[0, 0.55, 0]}><boxGeometry args={[0.16, 0.12, 18.2]} /><meshStandardMaterial color="#71dcca" metalness={0.6} roughness={0.2} /></mesh>
       <Text position={[-20.5, 0.25, -20.5]} fontSize={0.9} color="#d9e6f4" anchorX="left" anchorY="middle">{`0${floor + 1} / QAVAT`}</Text>
       {floor === 0 && stores.map((store) => <Storefront key={store.id} store={store} active={selectedStore === store.id} onSelect={() => onSelectStore(store.id)} />)}
+      {floor % 2 === 0 && <CoinPickup id={`hidden-coin-${floor + 1}`} collected={collectedCoinIds.includes(`hidden-coin-${floor + 1}`)} onCollect={onCollectCoin} />}
       {floor < 4 && <><Escalator position={[10, 0, 9]} /><Escalator position={[13, 0, 9]} reverse /><mesh position={[-16, 1.4, -7]}><boxGeometry args={[2.5, 2.8, 2.5]} /><meshStandardMaterial color="#7da1bb" metalness={0.75} roughness={0.2} transparent opacity={0.65} /></mesh></>}
     </group>)}
     <RepeatedColumns />
@@ -69,8 +81,9 @@ export function Mall({ selectedStore, onSelectStore }: { selectedStore: string |
   </>
 }
 
-export function Avatar({ input, yaw, floor }: { input: { x: number; y: number }; yaw: number; floor: number }) {
+export function Avatar({ input, yaw, floor, onNearStore }: { input: { x: number; y: number }; yaw: number; floor: number; onNearStore: (id: string) => void }) {
   const ref = useRef<THREE.Group>(null!)
+  const lastNearStore = useRef<string | null>(null)
   useFrame((state, dt) => {
     const keys = (window as any).__mallKeys ?? {}
     const forward = input.y + (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0)
@@ -84,6 +97,15 @@ export function Avatar({ input, yaw, floor }: { input: { x: number; y: number };
       const target = new THREE.Vector3(ref.current.position.x - Math.sin(yaw) * 7, floor * floorHeight + 4.2, ref.current.position.z + Math.cos(yaw) * 7)
       state.camera.position.lerp(target, 1 - Math.exp(-dt * 5))
       state.camera.lookAt(ref.current.position.x, floor * floorHeight + 1.5, ref.current.position.z)
+      let nearest: string | null = null, nearestDistance = Infinity
+      for (const store of stores) {
+        if (store.floor !== floor + 1) continue
+        const distance = Math.hypot(store.position[0] - ref.current.position.x, store.position[2] - ref.current.position.z)
+        if (distance < nearestDistance) { nearest = store.id; nearestDistance = distance }
+      }
+      if (nearest && nearestDistance < 5.8) {
+        if (lastNearStore.current !== nearest) { lastNearStore.current = nearest; onNearStore(nearest) }
+      } else if (nearestDistance > 7) lastNearStore.current = null
     }
   })
   return <group ref={ref} position={[0, 0, 2]}>
