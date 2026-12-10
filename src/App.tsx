@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { ArrowDown, ArrowUp, BadgeCheck, Coins, Compass, ExternalLink, MapPin, MoveUpRight, Plus, Search, Share2, ShoppingBag, Sparkles, Store as StoreIcon, Trash2, UserRound, X } from 'lucide-react'
+import { Layers3, MessageCircle, Menu, BadgeCheck, Coins, ExternalLink, MapPin, MoveUpRight, Plus, Search, Share2, ShoppingBag, Sparkles, Store as StoreIcon, Trash2, UserRound, X } from 'lucide-react'
 import { cosmetics, Product, tasks } from './catalog'
 import { MallProvider, useMallStore } from './MallStore'
 import { supabase, telegramChannelUrl } from './lib/supabase'
@@ -168,9 +168,10 @@ function AdminModal({ onClose, initialStoreId }: { onClose: () => void; initialS
 
 function MallExperience() {
   const mall = useMallStore()
-  const [move, setMove] = useState({ x: 0, y: 0 }), [yaw, setYaw] = useState(0), [floor, setFloor] = useState(0)
+  const [move, setMove] = useState({ x: 0, y: 0 }), [yaw, setYaw] = useState(-.34), [floor, setFloor] = useState(0)
   const [selected, setSelected] = useState<string | null>(null), [modal, setModal] = useState<ModalName>(null)
-  const touchX = useRef<number | null>(null), dragX = useRef<number | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const dragX = useRef<number | null>(null)
   const deepLinkHandled = useRef(false)
   const referralHandled = useRef(false)
   const [chatOpen, setChatOpen] = useState(false), [chatDraft, setChatDraft] = useState('')
@@ -206,30 +207,43 @@ function MallExperience() {
   }, [modal, selected, mall.products])
   useEffect(() => {
     const held: Record<string, boolean> = {}
-    const down = (event: KeyboardEvent) => { held[event.code] = true; (window as any).__mallKeys = held; if (event.code === 'KeyE') setFloor((v) => (v + 1) % 5); if (event.code === 'KeyQ') setFloor((v) => (v + 4) % 5) }
+    const down = (event: KeyboardEvent) => { if ((event.target as HTMLElement)?.closest('input, textarea, select, [role=dialog]')) return; held[event.code] = true; (window as any).__mallKeys = held; if (event.code === 'KeyE') setFloor((v) => (v + 1) % 5); if (event.code === 'KeyQ') setFloor((v) => (v + 4) % 5) }
     const up = (event: KeyboardEvent) => { held[event.code] = false }
     window.addEventListener('keydown', down); window.addEventListener('keyup', up)
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up) }
   }, [])
-  return <main className="app-shell" onPointerDown={(e) => { if (!(e.target as HTMLElement).closest('.joystick-wrap')) dragX.current = e.clientX }} onPointerMove={(e) => { if (dragX.current != null && e.buttons) { setYaw((v) => v - (e.clientX - dragX.current!) * 0.005); dragX.current = e.clientX } }} onPointerUp={() => { dragX.current = null }} onTouchStart={(e) => { touchX.current = e.touches[0]?.clientX ?? null }} onTouchMove={(e) => { const x = e.touches[0]?.clientX; if (touchX.current != null && x != null && Math.abs(x - touchX.current) > 5) { setYaw((v) => v - (x - touchX.current!) * 0.004); touchX.current = x } }}>
+  return <main className="app-shell" onPointerDown={e => {
+    if (e.target instanceof HTMLCanvasElement) {
+      dragX.current = e.clientX
+      e.target.setPointerCapture(e.pointerId)
+    }
+  }} onPointerMove={e => {
+    if (dragX.current === null) return
+    const delta = e.clientX - dragX.current
+    dragX.current = e.clientX
+    setYaw(value => value - delta * .005)
+  }} onPointerUp={() => { dragX.current = null }} onPointerCancel={() => { dragX.current = null }}>
     <Suspense fallback={<div className="scene-loading"><span className="brand-mark">O</span><b>3D mall yuklanmoqda</b></div>}><MallCanvas selectedStore={selected} onSelectStore={openStore} collectedCoinIds={mall.foundCoinIds} onCollectCoin={(id) => void mall.collectCoin(id)} input={move} yaw={yaw} floor={floor} onNearStore={openStore} onPosition={publishPosition} players={players} storefronts={mall.storefronts} products={mall.products} promoSlots={mall.promoSlots} reactions={reactions}/></Suspense>
     <header className="topbar"><a className="brand" href="#top"><span className="brand-mark">O</span><span>ORBIT<small>VIRTUAL MALL</small></span></a><div className="location-pill"><span className="live-dot"/><MapPin size={15}/> Toshkent, O‘zbekiston</div>
-      <button className="search-trigger" onClick={() => setModal('search')}><Search size={15}/> <span>Do‘kon qidirish</span></button><div className={`sync-pill sync-${mall.syncMode}`}><i/>{mall.syncMode === 'online' ? realtimeConnected ? `JONLI ${players.length + 1}` : 'CLOUD' : mall.syncMode === 'connecting' ? 'ULANMOQDA' : mall.syncMode === 'offline' ? 'OFFLINE' : 'LOCAL'}</div>
+      <button className="search-trigger" aria-label="Do‘kon qidirish" onClick={() => setModal('search')}><Search size={15}/> <span>Do‘kon qidirish</span></button><div className={`sync-pill sync-${mall.syncMode}`}><i/>{mall.syncMode === 'online' ? realtimeConnected ? `JONLI ${players.length + 1}` : 'CLOUD' : mall.syncMode === 'connecting' ? 'ULANMOQDA' : mall.syncMode === 'offline' ? 'OFFLINE' : 'LOCAL'}</div>
       <button className="profile-chip" onClick={() => setModal('profile')}><UserRound size={14}/>{window.Telegram?.WebApp?.initDataUnsafe?.user?.first_name || mall.username}</button><button className="wallet" onClick={() => setModal('tasks')}><Coins size={17}/><b>{mall.coins}</b><span>COIN</span><span className="wallet-add">+</span></button>
     </header>
     {!networkOnline && <div className="network-banner">Internet aloqasi uzildi. Ayrim ma’lumotlar yangilanmasligi mumkin.</div>}
-    <aside className="left-panel"><div className="eyebrow">SAVDO MARKAZI</div><h1>O‘zingizga<br/>yo‘l toping.</h1><p>360° atrofga qarang va sevimli do‘koningizga tashrif buyuring.</p>
-      <div className="floor-label"><span>QAVAT</span><b>{String(floor + 1).padStart(2, '0')}</b><i>/ 05</i></div><div className="floor-buttons"><button onClick={() => setFloor((v) => Math.max(0, v - 1))} disabled={floor === 0} aria-label="Pastki qavat"><ArrowDown size={16}/></button><button onClick={() => setFloor((v) => Math.min(4, v + 1))} disabled={floor === 4} aria-label="Yuqori qavat"><ArrowUp size={16}/></button></div>
-      <div className="floor-note"><MoveUpRight size={14}/> Lift va eskalatorlar markaziy atrium yonida</div><div className="quick-actions"><button onClick={() => setModal('tasks')}><Coins size={14}/> Vazifalar <span>+coin</span></button><button onClick={() => setModal('cosmetics')}><Sparkles size={14}/> Coin do‘koni</button><button onClick={() => { setSelected(null); setModal('admin') }}><StoreIcon size={14}/> Egalar uchun</button></div>
+    <aside className="gallery-nav" aria-label="Mall navigatsiyasi">
+      <nav className="level-rail" aria-label="Qavatni tanlash"><Layers3 aria-hidden="true" size={19}/>
+        {[4,3,2,1,0].map(level => <button key={level} aria-label={`${level+1}-qavat`} aria-current={floor === level ? 'location' : undefined} onClick={() => setFloor(level)}>{String(level+1).padStart(2,'0')}</button>)}
+      </nav>
+      <button className="service-toggle" aria-expanded={menuOpen} aria-controls="mall-services" onClick={() => setMenuOpen(v=>!v)}><Menu size={18}/> Menyu</button>
+      {menuOpen && <div id="mall-services" onClick={()=>setMenuOpen(false)}><div className="quick-actions"><button onClick={() => setModal('tasks')}><Coins size={14}/> Vazifalar <span>+coin</span></button><button onClick={() => setModal('cosmetics')}><Sparkles size={14}/> Coin do‘koni</button><button onClick={() => { setSelected(null); setModal('admin') }}><StoreIcon size={14}/> Egalar uchun</button></div>
+      </div>}
     </aside>
-    <div className="map-chip"><Compass size={15}/><span>ATRIUM</span><i/></div><div className="store-count"><StoreIcon size={15}/><b>{stores.length}</b><span>DO‘KON</span></div>
-    <section className="bottom-panel"><div className="section-heading"><div><span className="eyebrow">{String(floor + 1).padStart(2, '0')}-QAVAT</span><h2>Do‘konlar</h2></div><div className="section-actions"><button className={mineOnly ? 'active' : ''} onClick={() => setMineOnly((value) => !value)}>Mening do‘konlarim</button><span className="scroll-label">Tanlang · Kirish</span></div></div>
+    <section className="bottom-panel"><div className="section-heading"><div><span className="eyebrow">{floor + 1}-QAVAT · {floorStores.length} DO‘KON</span><h2>Do‘konlar galereyasi</h2></div><div className="section-actions"><button className={mineOnly ? 'active' : ''} onClick={() => setMineOnly((value) => !value)}>Mening do‘konlarim</button></div></div>
       <div className="store-list">{floorStores.map((store) => <button key={store.id} className={`store-card ${selected === store.id ? 'selected' : ''}`} onClick={() => openStore(store.id)}><span className="store-swatch" style={{ background: mall.storefronts[store.id]?.bannerColor ?? store.color }}/><span className="store-copy"><b>{store.name}</b><small>{mall.claimedStoreIds.includes(store.id) ? 'Band qilingan' : mall.storefronts[store.id]?.listingStatus === 'rent' ? 'Ijaraga' : mall.storefronts[store.id]?.listingStatus === 'sale' ? 'Sotiladi' : store.category}</small></span><span className="enter-icon"><MoveUpRight size={14}/></span></button>)}{floorStores.length === 0 && <span className="quiet-text">Bu qavatda sizga tegishli do‘kon topilmadi.</span>}</div>
     </section>
     <div className="joystick-wrap"><Joystick onMove={(x, y) => setMove({ x, y })}/><span>HARAKAT</span></div><div className="control-hint"><span>W</span><span>A</span><span>S</span><span>D</span><small>yurish</small></div>
     {activeStore && <button className="store-toast" onClick={() => setModal('store')}><span className="store-swatch" style={{ background: activeStore.color }}/><div><b>{activeStore.name}</b><small>{activeStore.category} · {activeStore.floor}-qavat</small></div><ShoppingBag size={16}/></button>}
     <div className="floor-status">QAVAT {floor + 1} <span>·</span> {Math.round(floor * floorHeight)} M</div>
-    <div className="social-controls"><div className="quick-reactions">{['👋','🔥','❤️','💰'].map((emoji) => <button key={emoji} onClick={() => sendReaction(emoji)}>{emoji}</button>)}</div><button className="chat-toggle" onClick={() => setChatOpen((open) => !open)}>💬 Jonli chat {messages.length > 0 && <b>{messages.length}</b>}</button></div>
+    <div className="social-controls">{chatOpen && <div className="quick-reactions">{['👋','🔥','❤️','💰'].map((emoji) => <button key={emoji} onClick={() => sendReaction(emoji)}>{emoji}</button>)}</div>}<button className="chat-toggle" onClick={() => setChatOpen((open) => !open)}><MessageCircle size={16}/> Suhbat {messages.length > 0 && <b>{messages.length}</b>}</button></div>
     {chatOpen && <section className="live-chat"><header><b>{floor + 1}-qavat suhbati</b><button onClick={() => setChatOpen(false)} aria-label="Chatni yopish">×</button></header><div className="chat-messages">{messages.map((item) => <article key={item.id}><b>{item.username}</b><span>{item.text}</span></article>)}{!messages.length && <small>Hozircha xabar yo‘q. Salom bering!</small>}</div><form onSubmit={(event) => { event.preventDefault(); if (sendChat(chatDraft)) setChatDraft('') }}><input value={chatDraft} onChange={(event) => setChatDraft(event.target.value.slice(0, 180))} maxLength={180} placeholder="Xabar yozing…"/><button disabled={!realtimeConnected}>Yuborish</button></form></section>}
     {mall.syncError && <button className="sync-error" onClick={mall.clearSyncError}>{mall.syncError}<X size={14}/></button>}
     {modal === 'store' && selected && <StoreModal storeId={selected} onClose={() => setModal(null)} onManage={() => setModal('admin')}/>}{modal === 'search' && <SearchModal onClose={() => setModal(null)} onOpenStore={openStore} floor={floor} setFloor={setFloor}/>}
@@ -238,4 +252,3 @@ function MallExperience() {
 }
 
 export default function App() { return <MallProvider><MallExperience/></MallProvider> }
-
