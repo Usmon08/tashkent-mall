@@ -26,7 +26,9 @@ export function useMallPresence(floor: number, userId: string | null, username: 
       const player = (payload as { payload?: Partial<MallPlayer> })?.payload
       if (!player || typeof player.userId !== 'string' || player.userId === userId || player.floor !== floor) return
       if (!Number.isFinite(player.x) || !Number.isFinite(player.z) || !Number.isFinite(player.updatedAt)) return
+      if (Math.abs(Date.now() - player.updatedAt!) > 5000) return
       if (Math.abs(player.x!) > 22 || Math.abs(player.z!) > 22) return
+      if (typeof player.username !== 'string' || !player.username.trim()) return
       setPlayers((current) => [...current.filter((item) => item.userId !== player.userId), player as MallPlayer])
     }
     channel.on('broadcast', { event: 'position' }, accept).subscribe(async (status) => {
