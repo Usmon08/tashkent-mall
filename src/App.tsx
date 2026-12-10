@@ -48,8 +48,8 @@ function StoreModal({ storeId, onClose, onManage }: { storeId: string; onClose: 
 function ProductCard({ product }: { product: Product }) {
   const [image, setImage] = useState(0)
   const gallery = [product.imageUrl, ...(product.galleryUrls ?? [])].filter(Boolean)
-  const href = product.orderUrl || `https://t.me/share/url?url=${encodeURIComponent(location.origin)}&text=${encodeURIComponent(`${product.name} — ${product.price.toLocaleString('uz-UZ')} ${product.currency}. Buyurtma bermoqchiman.`)}`
   const discount = product.discountPercent ?? 0, discounted = Math.round(product.price * (100 - discount) / 100)
+  const href = product.orderUrl || `https://t.me/share/url?url=${encodeURIComponent(location.origin)}&text=${encodeURIComponent(`${product.name} — ${discounted.toLocaleString('uz-UZ')} ${product.currency}. Buyurtma bermoqchiman.`)}`
   return <article className="product-card"><div className="product-image"><img src={gallery[image] || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=800&q=80'} alt={product.name} loading="lazy"/>{discount > 0 && <span className="discount-tag">-{discount}%</span>}<span>{product.currency === 'COIN' ? 'COIN' : 'SO‘M'}</span>{gallery.length > 1 && <button className="gallery-next" onClick={() => setImage((image + 1) % gallery.length)} aria-label="Keyingi rasm">›</button>}</div>
     <div className="product-info"><h3>{product.name}</h3><p>{product.description}</p><strong>{discount > 0 && <del>{product.price.toLocaleString('uz-UZ')}</del>} {discounted.toLocaleString('uz-UZ')} {product.currency === 'COIN' ? 'COIN' : 'so‘m'}</strong><a className="primary-button order-button" href={href} target="_blank" rel="noreferrer">Buyurtma berish <ExternalLink size={14}/></a></div>
   </article>
