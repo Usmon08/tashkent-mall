@@ -77,10 +77,11 @@ export default function App() {
       </button>)}</div>
     </section>
 
-    <div className="joystick-wrap"><Joystick onMove={setMove}/><span>HARAKAT</span></div>
+    <div className="joystick-wrap"><Joystick onMove={(x, y) => setMove({ x, y })}/><span>HARAKAT</span></div>
     <div className="control-hint"><span>W</span><span>A</span><span>S</span><span>D</span><small>yurish</small></div>
 
     {activeStore && <div className="store-toast"><span className="store-swatch" style={{ background: activeStore.color }} /><div><b>{activeStore.name}</b><small>{activeStore.category} · 1-qavat</small></div><button onClick={() => setSelected(null)}>×</button></div>}
     <div className="floor-status">QAVAT {floor + 1} <span>·</span> {Math.round(floor * floorHeight)} M</div>
   </main>
 }
+
