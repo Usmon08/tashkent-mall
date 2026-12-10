@@ -5,6 +5,7 @@ import type { MallPlayer, MallReaction } from './useMallPresence'
 import type { Product } from './catalog'
 
 type Props = {
+  character: string | null
   selectedStore: string | null
   onSelectStore: (id: string) => void
   collectedCoinIds: string[]
@@ -24,7 +25,7 @@ type Props = {
 export default function MallCanvas(props: Props) {
   return <Canvas shadows dpr={[1, 1.5]} camera={{ position: [0, 4, 9], fov: 56 }} gl={{ antialias: true, powerPreference: 'high-performance' }}>
     <Mall floor={props.floor} selectedStore={props.selectedStore} onSelectStore={props.onSelectStore} collectedCoinIds={props.collectedCoinIds} onCollectCoin={props.onCollectCoin} storefronts={props.storefronts} products={props.products} promoSlots={props.promoSlots}/>
-    <Avatar input={props.input} yaw={props.yaw} floor={props.floor} onNearStore={props.onNearStore} onPosition={props.onPosition}/>
+    <Avatar character={props.character} input={props.input} yaw={props.yaw} floor={props.floor} onNearStore={props.onNearStore} onPosition={props.onPosition}/>
     {props.players.map((player) => <RemoteAvatar key={player.userId} player={player} reaction={props.reactions.find((item) => item.userId === player.userId)}/>)}
   </Canvas>
 }

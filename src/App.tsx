@@ -8,6 +8,7 @@ import { floorHeight, stores } from './types'
 import { useMallPresence } from './useMallPresence'
 
 type ModalName = 'store' | 'tasks' | 'admin' | 'cosmetics' | 'profile' | 'search' | 'stats' | null
+const CharacterPicker = lazy(() => import('./CharacterPicker'))
 const MallCanvas = lazy(() => import('./MallCanvas'))
 
 function Modal({ children, onClose, className = '' }: { children: React.ReactNode; onClose: () => void; className?: string }) {
@@ -178,7 +179,7 @@ function MallExperience() {
   const [statsStoreId, setStatsStoreId] = useState<string | null>(null)
   const [networkOnline, setNetworkOnline] = useState(navigator.onLine)
   const activeStore = stores.find((store) => store.id === selected)
-  const { players, publishPosition, connected: realtimeConnected, messages, reactions, sendChat, sendReaction } = useMallPresence(floor, mall.userId, mall.username, mall.syncMode === 'online', mall.ownedStoreIds.length > 0, mall.ownedCosmeticIds.includes('gold-badge'))
+  const { players, publishPosition, connected: realtimeConnected, messages, reactions, sendChat, sendReaction } = useMallPresence(floor, mall.userId, mall.username, mall.character, !!mall.character && mall.syncMode === 'online', mall.ownedStoreIds.length > 0, mall.ownedCosmeticIds.includes('gold-badge'))
   const [mineOnly, setMineOnly] = useState(false)
   const floorStores = stores.filter((store) => store.floor === floor + 1 && (!mineOnly || mall.ownedStoreIds.includes(store.id)))
   const openStore = (id: string) => { setSelected(id); void mall.visitStore(id); void mall.trackEvent(id, 'store_visit'); setModal('store') }
@@ -223,7 +224,7 @@ function MallExperience() {
     dragX.current = e.clientX
     setYaw(value => value - delta * .005)
   }} onPointerUp={() => { dragX.current = null }} onPointerCancel={() => { dragX.current = null }}>
-    <Suspense fallback={<div className="scene-loading"><span className="brand-mark">O</span><b>3D mall yuklanmoqda</b></div>}><MallCanvas selectedStore={selected} onSelectStore={openStore} collectedCoinIds={mall.foundCoinIds} onCollectCoin={(id) => void mall.collectCoin(id)} input={move} yaw={yaw} floor={floor} onNearStore={openStore} onPosition={publishPosition} players={players} storefronts={mall.storefronts} products={mall.products} promoSlots={mall.promoSlots} reactions={reactions}/></Suspense>
+    <Suspense fallback={<div className="scene-loading"><span className="brand-mark">O</span><b>3D mall yuklanmoqda</b></div>}><MallCanvas character={mall.character} selectedStore={selected} onSelectStore={openStore} collectedCoinIds={mall.foundCoinIds} onCollectCoin={(id) => void mall.collectCoin(id)} input={move} yaw={yaw} floor={floor} onNearStore={openStore} onPosition={publishPosition} players={players} storefronts={mall.storefronts} products={mall.products} promoSlots={mall.promoSlots} reactions={reactions}/></Suspense>
     <header className="topbar"><a className="brand" href="#top"><span className="brand-mark">O</span><span>ORBIT<small>VIRTUAL MALL</small></span></a><div className="location-pill"><span className="live-dot"/><MapPin size={15}/> Toshkent, O‘zbekiston</div>
       <button className="search-trigger" aria-label="Do‘kon qidirish" onClick={() => setModal('search')}><Search size={15}/> <span>Do‘kon qidirish</span></button><div className={`sync-pill sync-${mall.syncMode}`}><i/>{mall.syncMode === 'online' ? realtimeConnected ? `JONLI ${players.length + 1}` : 'CLOUD' : mall.syncMode === 'connecting' ? 'ULANMOQDA' : mall.syncMode === 'offline' ? 'OFFLINE' : 'LOCAL'}</div>
       <button className="profile-chip" onClick={() => setModal('profile')}><UserRound size={14}/>{window.Telegram?.WebApp?.initDataUnsafe?.user?.first_name || mall.username}</button><button className="wallet" onClick={() => setModal('tasks')}><Coins size={17}/><b>{mall.coins}</b><span>COIN</span><span className="wallet-add">+</span></button>
@@ -251,4 +252,12 @@ function MallExperience() {
   </main>
 }
 
-export default function App() { return <MallProvider><MallExperience/></MallProvider> }
+function MallEntry() {
+  const mall = useMallStore()
+  const loading = <main className="character-entry" role="status">Profil yuklanmoqda…</main>
+  if (mall.syncMode === 'connecting') return loading
+  if (!mall.character) return <Suspense fallback={loading}><CharacterPicker onChoose={mall.chooseCharacter}/></Suspense>
+  return <MallExperience/>
+}
+
+export default function App() { return <MallProvider><MallEntry/></MallProvider> }

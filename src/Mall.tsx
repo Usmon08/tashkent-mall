@@ -1,3 +1,4 @@
+import { CharacterModel } from './CharacterModel'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Text } from '@react-three/drei'
@@ -112,7 +113,7 @@ export function Mall({ floor: currentFloor, selectedStore, onSelectStore, collec
   </>
 }
 
-export function Avatar({ input, yaw, floor, onNearStore, onPosition }: { input: { x: number; y: number }; yaw: number; floor: number; onNearStore: (id: string) => void; onPosition: (x: number, z: number) => void }) {
+export function Avatar({ character, input, yaw, floor, onNearStore, onPosition }: { character: string | null; input: { x: number; y: number }; yaw: number; floor: number; onNearStore: (id: string) => void; onPosition: (x: number, z: number) => void }) {
   const ref = useRef<THREE.Group>(null!)
   const lastNearStore = useRef<string | null>(null)
   useFrame((state, dt) => {
@@ -146,17 +147,7 @@ export function Avatar({ input, yaw, floor, onNearStore, onPosition }: { input: 
     }
   })
   return <group ref={ref} position={[0, 0, 2]}>
-    {[-.15,.15].map(x => <group key={x} position={[x,0,0]}>
-      <mesh position={[0,.46,0]}><capsuleGeometry args={[.12,.55,4,10]}/><meshStandardMaterial color="#424944"/></mesh>
-      <mesh position={[0,.1,.05]} scale={[1,.58,1.65]}><sphereGeometry args={[.15,12,10]}/><meshStandardMaterial color="#ddc7a5"/></mesh>
-    </group>)}
-    <mesh position={[0,1.15,0]} scale={[1.18,1,.72]}><capsuleGeometry args={[.28,.36,6,16]}/><meshStandardMaterial color="#927356" roughness={.94}/></mesh>
-    {[-1,1].map(side=><group key={side} position={[side*.32,1.16,0]} rotation={[0,0,side*.12]}>
-      <mesh><capsuleGeometry args={[.095,.31,4,10]}/><meshStandardMaterial color="#927356"/></mesh>
-      <mesh position={[0,-.28,.01]}><sphereGeometry args={[.087,12,10]}/><meshStandardMaterial color="#bf9375"/></mesh>
-    </group>)}
-    <mesh position={[0,1.72,0]} scale={[.88,1.13,.93]}><sphereGeometry args={[.225,20,16]}/><meshStandardMaterial color="#cc9e80"/></mesh>
-    <mesh position={[0,1.76,-.025]} scale={[.92,1.02,1]}><sphereGeometry args={[.23,20,14,0,Math.PI*2,0,1.65]}/><meshStandardMaterial color="#46362d"/></mesh>
+    <CharacterModel name={character}/>
   </group>
 }
 
@@ -164,8 +155,7 @@ export function RemoteAvatar({ player, reaction }: { player: MallPlayer; reactio
   const ref=useRef<THREE.Group>(null!)
   useFrame((_,dt)=>{ if(ref.current) { const target=new THREE.Vector3(player.x,player.floor*floorHeight,player.z); ref.current.position.lerp(target,1-Math.exp(-dt*10)) } })
   return <group ref={ref} position={[player.x, player.floor * floorHeight, player.z]}>
-    <mesh position={[0, 1.05, 0]}><capsuleGeometry args={[0.38, 0.95, 4, 8]} /><meshStandardMaterial color="#a98cff" roughness={0.4} /></mesh>
-    <mesh position={[0, 1.95, 0]}><sphereGeometry args={[0.32, 14, 14]} /><meshStandardMaterial color="#f1c6a6" roughness={0.5} /></mesh>
+    <CharacterModel name={player.character}/>
     <Text font="/fonts/cormorant-garamond-latin-500-normal.woff" position={[0, 2.58, 0]} fontSize={0.28} color="#ffffff" anchorX="center" anchorY="middle" outlineWidth={0.035} outlineColor="#101725">{player.username.slice(0, 18)}</Text>
     {(player.isVip || player.isOwner) && <Text font="/fonts/cormorant-garamond-latin-500-normal.woff" position={[0,2.92,0]} fontSize={0.17} color={player.isOwner?'#f1ca69':'#7de4d1'} anchorX="center" anchorY="middle">{player.isOwner?'STORE OWNER':'VIP'}</Text>}
     {reaction && <Text font="/fonts/cormorant-garamond-latin-500-normal.woff" position={[0,3.65,0]} fontSize={0.62} color="#fff" anchorX="center" anchorY="middle">{reaction.emoji}</Text>}

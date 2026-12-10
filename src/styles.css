@@ -98,3 +98,15 @@
 
 @font-face {font-family:OrbitGallery;src:url('/fonts/cormorant-garamond-latin-500-normal.woff') format('woff');font-weight:500;font-display:swap}
 .section-heading h2,.modal-card h2 {font-family:OrbitGallery,Georgia,serif;font-weight:500}
+.character-entry {height:100%;overflow:auto;display:grid;align-items:safe center;justify-items:center;background:#e9e0d1;color:#302b25;padding:16px}
+.character-entry form {width:min(100%,480px);background:#fffaf1;padding:clamp(16px,4vw,28px);border:1px solid #d5c7b1;border-radius:14px}
+.character-entry h1 {font:500 clamp(28px,5vw,40px)/1 OrbitGallery,Georgia,serif;margin:0 0 12px}
+.character-preview {height:clamp(140px,31dvh,300px);background:radial-gradient(ellipse,#fffdf7,#dfd1bc);border-radius:8px}
+.character-entry p {margin:10px 0 16px}
+.character-entry fieldset {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;border:0;padding:0;margin:0}
+.character-entry legend {margin-bottom:8px}
+.character-entry label {min-height:44px;display:flex;align-items:center;gap:8px;border:1px solid #c6b9a4;padding:6px 10px;border-radius:6px;cursor:pointer}
+.character-entry label:has(:checked) {background:#e7d6ba;border-color:#705330}
+.character-entry input {accent-color:#654c33}
+.character-entry button {width:100%;min-height:44px;margin-top:16px;background:#383229;color:white;border:0;border-radius:6px;cursor:pointer}
+.character-entry button:disabled {opacity:.55;cursor:default}

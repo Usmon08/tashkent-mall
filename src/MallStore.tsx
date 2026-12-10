@@ -1,3 +1,4 @@
+import { characterByName } from './characters'
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { Product, starterProducts, tasks } from './catalog'
 import { supabase } from './lib/supabase'
@@ -20,6 +21,7 @@ type MallData = {
   ownedCosmeticIds: string[]
   userId: string | null
   username: string
+  character: string | null
   syncMode: SyncMode
   syncError: string | null
 }
@@ -40,6 +42,7 @@ type MallContextValue = MallData & {
   trackEvent: (storeId: string, event: 'store_visit' | 'product_click' | 'order_click', productId?: string) => Promise<void>
   claimCheckin: () => Promise<{ streak: number; reward: number; already: boolean }>
   applyReferral: (code: string) => Promise<number>
+  chooseCharacter: (name: string) => Promise<void>
   setUsername: (name: string) => Promise<void>
   claimPromo: (slot: 'atrium' | 'escalator', storeId: string) => Promise<void>
   clearSyncError: () => void
@@ -49,7 +52,7 @@ const STORAGE_KEY = 'orbit-mall-v3'
 const initialData: MallData = {
   coins: 120, products: starterProducts.map((product) => ({ ...product, isDemo: true })), storefronts: {}, paymentRequests: [], referralCode: '', checkinStreak: 0, promoSlots: [],
   completedTaskIds: [], visitedStoreIds: [], foundCoinIds: [], claimedStoreIds: [], ownedStoreIds: [],
-  ownedCosmeticIds: [], userId: null, username: 'Mehmon', syncMode: supabase ? 'connecting' : 'local', syncError: null,
+  ownedCosmeticIds: [], userId: null, character: null, username: 'Mehmon', syncMode: supabase ? 'connecting' : 'local', syncError: null,
 }
 const MallContext = createContext<MallContextValue | null>(null)
 
@@ -59,7 +62,7 @@ function loadData(): MallData {
     if (!saved) return initialData
     const data = JSON.parse(saved) as Partial<MallData>
     return {
-      ...initialData, ...data,
+      ...initialData, ...data, character: characterByName(data.character)?.name ?? null,
       products: Array.isArray(data.products) ? data.products : initialData.products,
       coins: Number.isFinite(data.coins) ? Math.max(0, Number(data.coins)) : initialData.coins,
       syncMode: supabase ? 'connecting' : 'local', syncError: null,
@@ -135,6 +138,7 @@ export function MallProvider({ children }: { children: React.ReactNode }) {
         }
         if (!session) throw new Error('Supabase sessiyasi yaratilmadi. Anonymous sign-in yoqilganini tekshiring.')
         if (cancelled) return
+        setData(old => ({ ...old, userId: session.user.id, character: characterByName(session.user.user_metadata?.mall_character)?.name ?? null }))
         await loadRemoteData(session.user.id)
       } catch (error) {
         if (!cancelled) setData((old) => ({ ...old, syncMode: 'offline', syncError: `Supabase ulanmagan: ${message(error)}` }))
@@ -280,6 +284,14 @@ export function MallProvider({ children }: { children: React.ReactNode }) {
       if (error) throw error
       await loadRemoteData(data.userId!)
     },
+    chooseCharacter: async (name) => {
+      if (!characterByName(name)) throw new Error('Noma’lum avatar')
+      if (supabase && data.userId) {
+        const result = await supabase.auth.updateUser({ data: { mall_character: name } })
+        if (result.error || result.data.user?.id !== data.userId) throw new Error('Avatar saqlanmadi')
+      }
+      setData(old => ({ ...old, character: name }))
+    },
     setUsername: async (name) => {
       const username = name.trim().slice(0, 32)
       if (!username) return
@@ -299,4 +311,3 @@ export function useMallStore() {
   if (!context) throw new Error('useMallStore must be used inside MallProvider')
   return context
 }
-
