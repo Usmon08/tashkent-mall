@@ -10,6 +10,7 @@ import { floorHeight, stores } from './types'
 import { useMallPresence } from './useMallPresence'
 
 type ModalName = 'store' | 'tasks' | 'admin' | 'cosmetics' | 'profile' | 'search' | 'stats' | null
+const AdminAccess = lazy(() => import('./AdminAccess'))
 const CharacterPicker = lazy(() => import('./CharacterPicker'))
 const MallCanvas = lazy(() => import('./MallCanvas'))
 
@@ -178,6 +179,7 @@ function MallExperience() {
     return matchMedia('(pointer: coarse)').matches ? 'low' : 'medium'
   })
   const [catalogOnly, setCatalogOnly] = useState(false)
+  const [adminAccess, setAdminAccess] = useState(false)
   const [showRules, setShowRules] = useState(false)
   const [selected, setSelected] = useState<string | null>(null), [modal, setModal] = useState<ModalName>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -244,7 +246,7 @@ function MallExperience() {
         {[4,3,2,1,0].map(level => <button key={level} aria-label={`${level+1}-qavat`} aria-current={floor === level ? 'location' : undefined} onClick={() => setFloor(level)}>{String(level+1).padStart(2,'0')}</button>)}
       </nav>
       <button className="service-toggle" aria-expanded={menuOpen} aria-controls="mall-services" onClick={() => setMenuOpen(v=>!v)}><Menu size={18}/> Menyu</button>
-      {menuOpen && <div id="mall-services" onClick={()=>setMenuOpen(false)}><div className="quick-actions"><button onClick={() => setCatalogOnly(value => !value)}>{catalogOnly ? '3D sahnani ochish' : 'Faqat katalog'}</button><button onClick={() => setShowRules(true)}>Savdo qoidalari</button><button onClick={() => setModal('tasks')}><Coins size={14}/> Vazifalar <span>+coin</span></button><button onClick={() => setModal('cosmetics')}><Sparkles size={14}/> Coin do‘koni</button><button onClick={() => { setSelected(null); setModal('admin') }}><StoreIcon size={14}/> Egalar uchun</button></div>
+      {menuOpen && <div id="mall-services" onClick={()=>setMenuOpen(false)}><div className="quick-actions"><button onClick={() => setAdminAccess(true)}>Super-Admin</button><button onClick={() => setCatalogOnly(value => !value)}>{catalogOnly ? '3D sahnani ochish' : 'Faqat katalog'}</button><button onClick={() => setShowRules(true)}>Savdo qoidalari</button><button onClick={() => setModal('tasks')}><Coins size={14}/> Vazifalar <span>+coin</span></button><button onClick={() => setModal('cosmetics')}><Sparkles size={14}/> Coin do‘koni</button><button onClick={() => { setSelected(null); setModal('admin') }}><StoreIcon size={14}/> Egalar uchun</button></div>
       </div>}
     </aside>
     <section className="bottom-panel">
@@ -261,6 +263,7 @@ function MallExperience() {
     <div className="social-controls">{chatOpen && <div className="quick-reactions">{['👋','🔥','❤️','💰'].map((emoji) => <button key={emoji} onClick={() => sendReaction(emoji)}>{emoji}</button>)}</div>}<button className="chat-toggle" onClick={() => setChatOpen((open) => !open)}><MessageCircle size={16}/> Suhbat {messages.length > 0 && <b>{messages.length}</b>}</button></div>
     {chatOpen && <section className="live-chat"><header><b>{floor + 1}-qavat suhbati</b><button onClick={() => setChatOpen(false)} aria-label="Chatni yopish">×</button></header><div className="chat-messages">{messages.map((item) => <article key={item.id}><b>{item.username}</b><span>{item.text}</span></article>)}{!messages.length && <small>Hozircha xabar yo‘q. Salom bering!</small>}</div><form onSubmit={(event) => { event.preventDefault(); if (sendChat(chatDraft)) setChatDraft('') }}><input value={chatDraft} onChange={(event) => setChatDraft(event.target.value.slice(0, 180))} maxLength={180} placeholder="Xabar yozing…"/><button disabled={!realtimeConnected}>Yuborish</button></form></section>}
     {mall.syncError && <button className="sync-error" onClick={mall.clearSyncError}>{mall.syncError}<X size={14}/></button>}
+    {adminAccess && <Suspense fallback={null}><AdminAccess onClose={() => setAdminAccess(false)}/></Suspense>}
     {showRules && <Modal onClose={() => setShowRules(false)}><h2>Savdo qoidalari</h2><p>Mahsulot narxi, tavsifi va buyurtma havolasini do‘kon egasi joylaydi. Buyurtma berishdan oldin yetkazish va qaytarish shartlarini sotuvchi bilan aniqlashtiring.</p><h3>Do‘kon egalari uchun</h3><p>Haqiqiy mahsulot ma’lumotlarini kiriting va foydalanish huquqingiz bo‘lgan rasmlarni joylang.</p></Modal>}
     {modal === 'store'  && selected && <StoreModal storeId={selected} onClose={() => setModal(null)} onManage={() => setModal('admin')}/>}{modal === 'search' && <SearchModal onClose={() => setModal(null)} onOpenStore={openStore} floor={floor} setFloor={setFloor}/>}
     {modal === 'tasks' && <TasksModal onClose={() => setModal(null)}/>}{modal === 'cosmetics' && <CosmeticsModal onClose={() => setModal(null)}/>}{modal === 'profile' && <ProfileModal onClose={() => setModal(null)}/>}{modal === 'admin' && <AdminModal onClose={() => setModal(null)} initialStoreId={selected}/>}{modal === 'stats' && statsStoreId && <StatsModal storeId={statsStoreId} onClose={() => setModal('admin')}/>}
