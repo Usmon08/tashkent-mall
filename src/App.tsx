@@ -6,6 +6,7 @@ import { MallProvider, useMallStore } from './MallStore'
 import { supabase, telegramChannelUrl } from './lib/supabase'
 import { floorHeight, stores } from './types'
 import { useMallPresence } from './useMallPresence'
+import { Billing, SuperAdmin } from './Billing'
 
 type ModalName = 'store' | 'tasks' | 'admin' | 'cosmetics' | 'profile' | 'search' | 'stats' | null
 const MallCanvas = lazy(() => import('./MallCanvas'))
@@ -30,6 +31,7 @@ function Joystick({ onMove }: { onMove: (x: number, y: number) => void }) {
 function StoreModal({ storeId, onClose, onManage }: { storeId: string; onClose: () => void; onManage: () => void }) {
   const mall = useMallStore(), { products, ownedStoreIds, claimedStoreIds } = mall
   const [contact, setContact] = useState(''), [feedback, setFeedback] = useState(''), [busy, setBusy] = useState(false)
+  const [billingOpen, setBillingOpen] = useState(false)
   const store = stores.find((item) => item.id === storeId)
   const storefront = mall.storefronts[storeId]
   const request = mall.paymentRequests.find((item) => item.target_id === storeId && item.status === 'pending')
@@ -40,6 +42,8 @@ function StoreModal({ storeId, onClose, onManage }: { storeId: string; onClose: 
     <div className="modal-kicker"><span className="store-swatch" style={{ background: storefront?.bannerColor ?? store.color }}/>{store.category} · {store.floor}-QAVAT</div>
     <div className="modal-title-row"><div><h2>{store.name}</h2><p>{claimedStoreIds.includes(storeId) ? 'Band qilingan do‘kon' : storefront?.listingStatus === 'rent' ? 'IJARAGA BERILADI' : storefront?.listingStatus === 'unlisted' ? 'Hozir taklif qilinmaydi' : 'SOTILADI · Do‘kon vitrinasidagi mahsulotlar'}</p></div><div className="modal-actions"><button className="soft-button" onClick={() => void share()}><Share2 size={13}/> Ulashish</button>{ownedStoreIds.includes(storeId) && <button className="soft-button" onClick={onManage}>Boshqarish</button>}</div></div>
     {storefront?.description && <p className="store-description">{storefront.description}</p>}
+    {!claimedStoreIds.includes(storeId) && <button className="primary-button" onClick={() => setBillingOpen(true)}>Ijara / xarid tariflari</button>}
+    {billingOpen && <Billing storeId={storeId} floor={store.floor} onClose={() => setBillingOpen(false)}/>}
     {!claimedStoreIds.includes(storeId) && storefront?.listingStatus !== 'unlisted' && <div className="listing-panel"><b>{storefront?.listingStatus === 'rent' ? 'Ijara taklifi' : 'Joy sotiladi'}</b><span>{storefront?.listingPrice != null ? `${Number(storefront.listingPrice).toLocaleString('uz-UZ')} ${storefront.listingCurrency}` : 'Narx kelishiladi'} · {store.floor}-qavat</span><label>Aloqa uchun Telegram / telefon<input value={contact} onChange={(e) => setContact(e.target.value)} placeholder="@username yoki +998..."/></label><button disabled={busy || !!request || mall.syncMode !== 'online'} className="primary-button" onClick={async () => { setBusy(true); try { await mall.requestPayment('store', storeId, storefront?.listingPrice ?? 80, storefront?.listingPrice != null ? (storefront.listingCurrency ?? 'UZS') : 'COIN', 'manual', contact); setFeedback('So‘rovingiz pending holatida saqlandi. Admin bilan bog‘lanish uchun aloqa ma’lumotingiz yuborildi.') } catch (error) { setFeedback(error instanceof Error ? error.message : 'So‘rov yuborilmadi.') } finally { setBusy(false) } }}>{request ? 'So‘rov pending' : 'Sotib olish / ijaraga so‘rash'}</button>{feedback && <small>{feedback}</small>}</div>}
     {(storefront?.socialLink || storefront?.contactLink) && <div className="store-links">{storefront.socialLink && <a href={storefront.socialLink} target="_blank" rel="noreferrer">Ijtimoiy tarmoq <ExternalLink size={12}/></a>}{storefront.contactLink && <a href={storefront.contactLink} target="_blank" rel="noreferrer">Bog‘lanish <ExternalLink size={12}/></a>}</div>}
     {list.length ? <div className="product-grid">{list.map((product) => <ProductCard key={product.id} product={product}/>)}</div> : <div className="empty-state"><ShoppingBag size={22}/><b>Hozircha mahsulot yo‘q</b><span>Do‘kon egasi mahsulot qo‘shishi mumkin.</span></div>}
@@ -176,6 +180,8 @@ function MallExperience() {
   const [chatOpen, setChatOpen] = useState(false), [chatDraft, setChatDraft] = useState('')
   const [statsStoreId, setStatsStoreId] = useState<string | null>(null)
   const [networkOnline, setNetworkOnline] = useState(navigator.onLine)
+  const [billingOpen, setBillingOpen] = useState(false), [superAdminOpen, setSuperAdminOpen] = useState(false), [isSuperAdmin, setIsSuperAdmin] = useState(false)
+  useEffect(() => { if (!supabase || mall.syncMode !== 'online') return; void supabase.auth.getUser().then(({ data }) => setIsSuperAdmin(data.user?.is_anonymous === false && data.user?.app_metadata?.mall_admin === true)) }, [mall.syncMode, mall.userId])
   const activeStore = stores.find((store) => store.id === selected)
   const { players, publishPosition, connected: realtimeConnected, messages, reactions, sendChat, sendReaction } = useMallPresence(floor, mall.userId, mall.username, mall.syncMode === 'online', mall.ownedStoreIds.length > 0, mall.ownedCosmeticIds.includes('gold-badge'))
   const [mineOnly, setMineOnly] = useState(false)
@@ -218,9 +224,10 @@ function MallExperience() {
       <button className="profile-chip" onClick={() => setModal('profile')}><UserRound size={14}/>{window.Telegram?.WebApp?.initDataUnsafe?.user?.first_name || mall.username}</button><button className="wallet" onClick={() => setModal('tasks')}><Coins size={17}/><b>{mall.coins}</b><span>COIN</span><span className="wallet-add">+</span></button>
     </header>
     {!networkOnline && <div className="network-banner">Internet aloqasi uzildi. Ayrim ma’lumotlar yangilanmasligi mumkin.</div>}
+    {billingOpen && <Billing storeId={null} floor={null} onClose={() => setBillingOpen(false)}/>}{superAdminOpen && <SuperAdmin onClose={() => setSuperAdminOpen(false)}/>}
     <aside className="left-panel"><div className="eyebrow">SAVDO MARKAZI</div><h1>O‘zingizga<br/>yo‘l toping.</h1><p>360° atrofga qarang va sevimli do‘koningizga tashrif buyuring.</p>
       <div className="floor-label"><span>QAVAT</span><b>{String(floor + 1).padStart(2, '0')}</b><i>/ 05</i></div><div className="floor-buttons"><button onClick={() => setFloor((v) => Math.max(0, v - 1))} disabled={floor === 0} aria-label="Pastki qavat"><ArrowDown size={16}/></button><button onClick={() => setFloor((v) => Math.min(4, v + 1))} disabled={floor === 4} aria-label="Yuqori qavat"><ArrowUp size={16}/></button></div>
-      <div className="floor-note"><MoveUpRight size={14}/> Lift va eskalatorlar markaziy atrium yonida</div><div className="quick-actions"><button onClick={() => setModal('tasks')}><Coins size={14}/> Vazifalar <span>+coin</span></button><button onClick={() => setModal('cosmetics')}><Sparkles size={14}/> Coin do‘koni</button><button onClick={() => { setSelected(null); setModal('admin') }}><StoreIcon size={14}/> Egalar uchun</button></div>
+      <div className="floor-note"><MoveUpRight size={14}/> Lift va eskalatorlar markaziy atrium yonida</div><div className="quick-actions"><button onClick={() => setModal('tasks')}><Coins size={14}/> Vazifalar <span>+coin</span></button><button onClick={() => setModal('cosmetics')}><Sparkles size={14}/> Coin do‘koni</button><button onClick={() => setBillingOpen(true)}><Coins size={14}/> Coin paketlari</button><button onClick={() => { setSelected(null); setModal('admin') }}><StoreIcon size={14}/> Egalar uchun</button>{isSuperAdmin && <button onClick={() => setSuperAdminOpen(true)}>Super-admin</button>}</div>
     </aside>
     <div className="map-chip"><Compass size={15}/><span>ATRIUM</span><i/></div><div className="store-count"><StoreIcon size={15}/><b>{stores.length}</b><span>DO‘KON</span></div>
     <section className="bottom-panel"><div className="section-heading"><div><span className="eyebrow">{String(floor + 1).padStart(2, '0')}-QAVAT</span><h2>Do‘konlar</h2></div><div className="section-actions"><button className={mineOnly ? 'active' : ''} onClick={() => setMineOnly((value) => !value)}>Mening do‘konlarim</button><span className="scroll-label">Tanlang · Kirish</span></div></div>

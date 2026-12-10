@@ -70,3 +70,9 @@ Frontend: 60 do‘kon 5 qavatga taqsimlangan; qidiruv do‘kon/mahsulotni topib 
 
 Supabase Editor orqali mavjud loyihaga qo‘llash kerak bo‘lsa, `database/stage4.sql` to‘liq bajariladi. Bu loyiha ulangan Supabase’da sxema bevosita qo‘llangan.
 
+## Stage 7 holati
+
+`database/stage7.sql` faqat tayyorlov migratsiyasi: tariflar administrator tomonidan `billing_products` jadvalida sozlanmaguncha o‘chirilgan. Click, Payme va Telegram Stars integratsiyalari mavjud emas; `api/payment-webhook.ts` 503 qaytaradi. Qo‘lda tasdiqlash faqat haqiqiy login va server tomonidan berilgan `app_metadata.mall_admin=true` bilan ishlaydi. Supabase anonymous login orqali admin bo‘lib bo‘lmaydi.
+
+Ishga tushirishdan avval tariflar, tasdiqlangan to‘lov usuli, to‘lov identifikatori, ijara muddati tugashi uchun rejalashtirilgan service-role ish, mahsulotlarning egalik muddati tugaganidan keyingi taqdiri va administratorni tayinlash tartibi ishlab chiqilishi kerak. `stage5.sql` va `stage6.sql` production bazada mavjudligini tekshiring. Ushbu bosqich haqiqiy to‘lov uchun tayyor deb hisoblanmasin.
+
