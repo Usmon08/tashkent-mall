@@ -60,3 +60,13 @@ Supabase env bo‘lmasa, dastur LocalStorage fallback’iga o‘tadi. Online rej
 ## Yuklanish tezligi
 
 3D scena `React.lazy` / `Suspense` bilan alohida chunk’da ochiladi; `vite.config.ts` Three.js, R3F, React va Supabase paketlarini vendor chunk’lariga ajratadi. Birinchi sahifa UI ko‘rinishini 3D chunk kutib to‘xtatmaydi.
+## 4-bosqich
+
+4-bosqich uchun `database/stage4.sql` mavjud Supabase sxemasiga xavfsiz, takror ishlatish mumkin bo‘lgan migratsiya qo‘shadi. U do‘kon peshtoq rangi, tavsifi, ijtimoiy/aloqa URL va sotuv/ijara e’lonini; mahsulotlar uchun qo‘shimcha rasm URLlari hamda 0–90% chegirmani; `payment_requests` jadvalini yaratadi. To‘lov so‘rovi `pending` bilan boshlanadi. `admin_set_payment_status` faqat `service_role` uchun `pending → paid → active` (yoki pending’dan bekor/rad) o‘tishini ruxsat qiladi. Hozir Click/Payme/Stars orqali pul yechish ulanmagan.
+
+Realtime qavat kanallari `mall-floor-1`…`mall-floor-5` private topic bo‘lib, `realtime.messages` RLS faqat shu topiclarda authenticated sessiyalarga Presence/Broadcast beradi. Presence faqat onlayn identifikatsiya; koordinatalar harakatda 180 ms, harakatsizda 1 s interval bilan Broadcast qilinadi. 3D avatarlar taxminiy koordinatalarni ko‘rsatadi.
+
+Frontend: 60 do‘kon 5 qavatga taqsimlangan; qidiruv do‘kon/mahsulotni topib qavatga o‘tkazadi, “Mening do‘konlarim” filtri bor. Egasi peshtoq, tavsif, havola va listingni o‘zgartiradi. Bo‘sh joydan kontakt bilan pending buyurtma so‘rovi yuboriladi; mahsulotlarda rasm galereyasi va chegirma ko‘rinadi.
+
+Supabase Editor orqali mavjud loyihaga qo‘llash kerak bo‘lsa, `database/stage4.sql` to‘liq bajariladi. Bu loyiha ulangan Supabase’da sxema bevosita qo‘llangan.
+

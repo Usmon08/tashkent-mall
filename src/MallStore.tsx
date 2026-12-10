@@ -1,11 +1,14 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { Product, starterProducts, tasks } from './catalog'
 import { supabase } from './lib/supabase'
+import type { StorefrontData } from './types'
 
 export type SyncMode = 'connecting' | 'local' | 'online' | 'offline'
 type MallData = {
   coins: number
   products: Product[]
+  storefronts: Record<string, StorefrontData>
+  paymentRequests: { id: string; target_id: string; status: string; amount: number; currency: string; created_at: string }[]
   completedTaskIds: string[]
   visitedStoreIds: string[]
   foundCoinIds: string[]
@@ -28,13 +31,15 @@ type MallContextValue = MallData & {
   buyCosmetic: (id: string, cost: number) => Promise<void>
   saveProduct: (product: Product) => Promise<void>
   deleteProduct: (id: string) => Promise<void>
+  saveStorefront: (id: string, data: StorefrontData) => Promise<void>
+  requestPayment: (type: 'store' | 'product' | 'other', id: string, amount: number, currency: 'UZS' | 'COIN' | 'STARS', provider: 'manual' | 'click' | 'payme' | 'telegram_stars', contact: string) => Promise<void>
   setUsername: (name: string) => Promise<void>
   clearSyncError: () => void
 }
 
 const STORAGE_KEY = 'orbit-mall-v3'
 const initialData: MallData = {
-  coins: 120, products: starterProducts.map((product) => ({ ...product, isDemo: true })),
+  coins: 120, products: starterProducts.map((product) => ({ ...product, isDemo: true })), storefronts: {}, paymentRequests: [],
   completedTaskIds: [], visitedStoreIds: [], foundCoinIds: [], claimedStoreIds: [], ownedStoreIds: [],
   ownedCosmeticIds: [], userId: null, username: 'Mehmon', syncMode: supabase ? 'connecting' : 'local', syncError: null,
 }
@@ -63,19 +68,21 @@ export function MallProvider({ children }: { children: React.ReactNode }) {
 
   const loadRemoteData = async (userId: string) => {
     if (!supabase) return
-    const [profile, remoteStores, remoteProducts, completions, visits, coins] = await Promise.all([
+    const [profile, remoteStores, remoteProducts, completions, visits, coins, paymentRequests] = await Promise.all([
       supabase.from('profiles').select('id, username, telegram_id, coins, avatar_items').eq('id', userId).single(),
-      supabase.from('stores').select('id, owner_id, is_claimed'),
-      supabase.from('products').select('id, store_id, title, price, currency, description, image_url, order_link').order('created_at', { ascending: false }),
+      supabase.from('stores').select('id, floor, name, category, owner_id, is_claimed, banner_color, description, social_link, contact_link, listing_status, listing_price, listing_currency'),
+      supabase.from('products').select('id, store_id, title, price, currency, description, image_url, order_link, gallery_urls, discount_percent').order('created_at', { ascending: false }),
       supabase.from('user_task_completions').select('task_id').eq('user_id', userId),
       supabase.from('user_store_visits').select('store_id').eq('user_id', userId),
       supabase.from('user_coin_collections').select('coin_key').eq('user_id', userId),
+      supabase.from('payment_requests').select('id, target_id, status, amount, currency, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(20),
     ])
-    const error = profile.error || remoteStores.error || remoteProducts.error || completions.error || visits.error || coins.error
+    const error = profile.error || remoteStores.error || remoteProducts.error || completions.error || visits.error || coins.error || paymentRequests.error
     if (error) throw error
     const sharedProducts: Product[] = (remoteProducts.data ?? []).map((row) => ({
       id: row.id, storeId: row.store_id, name: row.title, price: Number(row.price), currency: row.currency,
-      description: row.description, imageUrl: row.image_url, orderUrl: row.order_link, isDemo: false,
+      description: row.description, imageUrl: row.image_url, orderUrl: row.order_link,
+      galleryUrls: row.gallery_urls ?? [], discountPercent: row.discount_percent ?? 0, isDemo: false,
     }))
     const profileData = profile.data
     setData((old) => ({
@@ -84,6 +91,12 @@ export function MallProvider({ children }: { children: React.ReactNode }) {
       username: profileData.username || old.username,
       userId,
       products: [...starterProducts.map((item) => ({ ...item, isDemo: true })), ...sharedProducts],
+      storefronts: Object.fromEntries((remoteStores.data ?? []).map((row) => [row.id, {
+        ownerId: row.owner_id, bannerColor: row.banner_color, description: row.description, socialLink: row.social_link,
+        contactLink: row.contact_link, listingStatus: row.listing_status, listingPrice: row.listing_price,
+        listingCurrency: row.listing_currency,
+      }])),
+      paymentRequests: paymentRequests.data ?? [],
       completedTaskIds: (completions.data ?? []).map((row) => row.task_id),
       visitedStoreIds: (visits.data ?? []).map((row) => row.store_id),
       foundCoinIds: (coins.data ?? []).map((row) => row.coin_key),
@@ -191,7 +204,7 @@ export function MallProvider({ children }: { children: React.ReactNode }) {
     },
     saveProduct: async (product) => {
       if (supabase && data.syncMode === 'online') {
-        const { error } = await supabase.from('products').upsert({ id: product.id, store_id: product.storeId, title: product.name, price: product.price, currency: product.currency, description: product.description, image_url: product.imageUrl, order_link: product.orderUrl })
+        const { error } = await supabase.from('products').upsert({ id: product.id, store_id: product.storeId, title: product.name, price: product.price, currency: product.currency, description: product.description, image_url: product.imageUrl, order_link: product.orderUrl, gallery_urls: product.galleryUrls ?? [], discount_percent: product.discountPercent ?? 0 })
         if (error) { setData((old) => ({ ...old, syncError: message(error) })); throw error }
         await loadRemoteData(data.userId!)
       } else setData((old) => {
@@ -206,6 +219,20 @@ export function MallProvider({ children }: { children: React.ReactNode }) {
         if (error) { setData((old) => ({ ...old, syncError: message(error) })); return }
         await loadRemoteData(data.userId!)
       } else setData((old) => ({ ...old, products: old.products.filter((item) => item.id !== id) }))
+    },
+    saveStorefront: async (id, storefront) => {
+      if (!data.ownedStoreIds.includes(id)) throw new Error('Faqat do‘kon egasi vitrinani tahrirlay oladi.')
+      if (supabase && data.syncMode === 'online') {
+        const { error } = await supabase.from('stores').update({ banner_color: storefront.bannerColor, description: storefront.description, social_link: storefront.socialLink, contact_link: storefront.contactLink, listing_status: storefront.listingStatus, listing_price: storefront.listingPrice, listing_currency: storefront.listingCurrency }).eq('id', id)
+        if (error) { setData((old) => ({ ...old, syncError: message(error) })); throw error }
+        await loadRemoteData(data.userId!)
+      } else setData((old) => ({ ...old, storefronts: { ...old.storefronts, [id]: storefront } }))
+    },
+    requestPayment: async (type, id, amount, currency, provider, contact) => {
+      if (!supabase || data.syncMode !== 'online') throw new Error('Buyurtma so‘rovi uchun onlayn profil kerak.')
+      const { error } = await supabase.rpc('create_payment_request', { p_purchase_type: type, p_target_id: id, p_amount: amount, p_currency: currency, p_provider: provider, p_contact: contact })
+      if (error) { setData((old) => ({ ...old, syncError: message(error) })); throw error }
+      await loadRemoteData(data.userId!)
     },
     setUsername: async (name) => {
       const username = name.trim().slice(0, 32)
@@ -226,3 +253,4 @@ export function useMallStore() {
   if (!context) throw new Error('useMallStore must be used inside MallProvider')
   return context
 }
+

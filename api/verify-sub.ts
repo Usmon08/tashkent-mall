@@ -58,3 +58,4 @@ export default async function handler(req: Request, res: Response) {
   if (rewardError) return res.status(500).json({ error: 'Mukofotni hisobga yozib bo‘lmadi.' })
   return res.status(200).json({ ok: true, awardedCoins: Number(reward) || 0 })
 }
+

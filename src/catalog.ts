@@ -9,6 +9,8 @@ export type Product = {
   price: number
   currency: 'UZS' | 'COIN'
   orderUrl: string
+  galleryUrls?: string[]
+  discountPercent?: number
   isDemo?: boolean
 }
 
@@ -49,3 +51,4 @@ export const cosmetics = [
   { id: 'gold-badge', name: 'Gold nishon', description: 'Profilingiz uchun oltin VIP nishon.', cost: 35, mark: '★' },
   { id: 'neon-visor', name: 'Neon visor', description: 'Avatar uchun futuristik ko‘zoynak.', cost: 70, mark: '◈' },
 ] as const
+

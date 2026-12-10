@@ -8,3 +8,4 @@ export const supabase = url && anonKey
   : null
 
 export const telegramChannelUrl = import.meta.env.VITE_TELEGRAM_CHANNEL_URL || 'https://t.me/'
+

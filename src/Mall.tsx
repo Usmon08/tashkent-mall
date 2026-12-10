@@ -3,6 +3,8 @@ import { useFrame } from '@react-three/fiber'
 import { Text } from '@react-three/drei'
 import * as THREE from 'three'
 import { floorHeight, stores } from './types'
+import type { StorefrontData } from './types'
+import type { MallPlayer } from './useMallPresence'
 
 const FLOOR_SIZE = 48
 const palette = ['#172439', '#1a2940', '#202943', '#1a2c41', '#172438']
@@ -24,15 +26,15 @@ function RepeatedColumns() {
   </instancedMesh>
 }
 
-function Storefront({ store, active, onSelect }: { store: typeof stores[number]; active: boolean; onSelect: () => void }) {
+function Storefront({ store, active, storefront, onSelect }: { store: typeof stores[number]; active: boolean; storefront?: StorefrontData; onSelect: () => void }) {
   const [x, , z] = store.position
   const horizontal = Math.abs(z) > Math.abs(x)
   const rotation = horizontal ? 0 : (x > 0 ? -Math.PI / 2 : Math.PI / 2)
   return <group position={[x, 0, z]} rotation={[0, rotation, 0]} onClick={(e) => { e.stopPropagation(); onSelect() }}>
     <mesh position={[0, 1.65, 0]} castShadow>
-      <boxGeometry args={[7.2, 3.3, 5.3]} /><meshStandardMaterial color={active ? store.color : '#26354a'} emissive={active ? store.color : '#102038'} emissiveIntensity={active ? 0.32 : 0.12} roughness={0.45} />
+      <boxGeometry args={[7.2, 3.3, 5.3]} /><meshStandardMaterial color={active ? (storefront?.bannerColor ?? store.color) : '#26354a'} emissive={active ? (storefront?.bannerColor ?? store.color) : '#102038'} emissiveIntensity={active ? 0.32 : 0.12} roughness={0.45} />
     </mesh>
-    <mesh position={[0, 1.35, 2.71]}><planeGeometry args={[5.8, 1.8]} /><meshStandardMaterial color={store.color} emissive={store.color} emissiveIntensity={0.45} /></mesh>
+    <mesh position={[0, 1.35, 2.71]}><planeGeometry args={[5.8, 1.8]} /><meshStandardMaterial color={storefront?.bannerColor ?? store.color} emissive={storefront?.bannerColor ?? store.color} emissiveIntensity={0.45} /></mesh>
     <Text position={[0, 2.1, 2.76]} fontSize={0.65} color="#101725" anchorX="center" anchorY="middle" fontWeight="bold">{store.name}</Text>
     <Text position={[0, 0.28, 2.76]} fontSize={0.22} color="#dbe7f5" anchorX="center" anchorY="middle">{store.category}</Text>
   </group>
@@ -57,7 +59,7 @@ function CoinPickup({ id, collected, onCollect }: { id: string; collected: boole
   </group>
 }
 
-export function Mall({ selectedStore, onSelectStore, collectedCoinIds, onCollectCoin }: { selectedStore: string | null; onSelectStore: (id: string) => void; collectedCoinIds: string[]; onCollectCoin: (id: string) => void }) {
+export function Mall({ selectedStore, onSelectStore, collectedCoinIds, onCollectCoin, storefronts = {} }: { selectedStore: string | null; onSelectStore: (id: string) => void; collectedCoinIds: string[]; onCollectCoin: (id: string) => void; storefronts?: Record<string, StorefrontData> }) {
   const floors = useMemo(() => Array.from({ length: 5 }, (_, i) => i), [])
   return <>
     <color attach="background" args={['#0a1020']} /><fog attach="fog" args={['#0a1020', 58, 105]} />
@@ -71,7 +73,7 @@ export function Mall({ selectedStore, onSelectStore, collectedCoinIds, onCollect
       <mesh position={[0, 0.55, 0]}><boxGeometry args={[18.2, 0.12, 0.16]} /><meshStandardMaterial color="#71dcca" metalness={0.6} roughness={0.2} /></mesh>
       <mesh position={[0, 0.55, 0]}><boxGeometry args={[0.16, 0.12, 18.2]} /><meshStandardMaterial color="#71dcca" metalness={0.6} roughness={0.2} /></mesh>
       <Text position={[-20.5, 0.25, -20.5]} fontSize={0.9} color="#d9e6f4" anchorX="left" anchorY="middle">{`0${floor + 1} / QAVAT`}</Text>
-      {floor === 0 && stores.map((store) => <Storefront key={store.id} store={store} active={selectedStore === store.id} onSelect={() => onSelectStore(store.id)} />)}
+      {stores.filter((store) => store.floor === floor + 1).map((store) => <Storefront key={store.id} store={store} storefront={storefronts[store.id]} active={selectedStore === store.id} onSelect={() => onSelectStore(store.id)} />)}
       {floor % 2 === 0 && <CoinPickup id={`hidden-coin-${floor + 1}`} collected={collectedCoinIds.includes(`hidden-coin-${floor + 1}`)} onCollect={onCollectCoin} />}
       {floor < 4 && <><Escalator position={[10, 0, 9]} /><Escalator position={[13, 0, 9]} reverse /><mesh position={[-16, 1.4, -7]}><boxGeometry args={[2.5, 2.8, 2.5]} /><meshStandardMaterial color="#7da1bb" metalness={0.75} roughness={0.2} transparent opacity={0.65} /></mesh></>}
     </group>)}
@@ -81,7 +83,7 @@ export function Mall({ selectedStore, onSelectStore, collectedCoinIds, onCollect
   </>
 }
 
-export function Avatar({ input, yaw, floor, onNearStore }: { input: { x: number; y: number }; yaw: number; floor: number; onNearStore: (id: string) => void }) {
+export function Avatar({ input, yaw, floor, onNearStore, onPosition }: { input: { x: number; y: number }; yaw: number; floor: number; onNearStore: (id: string) => void; onPosition: (x: number, z: number) => void }) {
   const ref = useRef<THREE.Group>(null!)
   const lastNearStore = useRef<string | null>(null)
   useFrame((state, dt) => {
@@ -93,6 +95,7 @@ export function Avatar({ input, yaw, floor, onNearStore }: { input: { x: number;
       ref.current.position.x = THREE.MathUtils.clamp(ref.current.position.x + dir.x * dt * 8, -21, 21)
       ref.current.position.z = THREE.MathUtils.clamp(ref.current.position.z + dir.z * dt * 8, -21, 21)
       ref.current.position.y = floor * floorHeight
+      onPosition(ref.current.position.x, ref.current.position.z)
       if (dir.lengthSq() > 0.01) ref.current.rotation.y = Math.atan2(dir.x, dir.z)
       const target = new THREE.Vector3(ref.current.position.x - Math.sin(yaw) * 7, floor * floorHeight + 4.2, ref.current.position.z + Math.cos(yaw) * 7)
       state.camera.position.lerp(target, 1 - Math.exp(-dt * 5))
@@ -114,3 +117,12 @@ export function Avatar({ input, yaw, floor, onNearStore }: { input: { x: number;
     <mesh position={[0, 2.06, -0.04]}><sphereGeometry args={[0.32, 16, 16, 0, Math.PI * 2, 0, 0.55]} /><meshStandardMaterial color="#26334a" /></mesh>
   </group>
 }
+
+export function RemoteAvatar({ player }: { player: MallPlayer }) {
+  return <group position={[player.x, player.floor * floorHeight, player.z]}>
+    <mesh position={[0, 1.05, 0]}><capsuleGeometry args={[0.38, 0.95, 4, 8]} /><meshStandardMaterial color="#a98cff" roughness={0.4} /></mesh>
+    <mesh position={[0, 1.95, 0]}><sphereGeometry args={[0.32, 14, 14]} /><meshStandardMaterial color="#f1c6a6" roughness={0.5} /></mesh>
+    <Text position={[0, 2.58, 0]} fontSize={0.28} color="#ffffff" anchorX="center" anchorY="middle" outlineWidth={0.035} outlineColor="#101725">{player.username.slice(0, 18)}</Text>
+  </group>
+}
+
