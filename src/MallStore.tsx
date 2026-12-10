@@ -33,6 +33,8 @@ type MallContextValue = MallData & {
   deleteProduct: (id: string) => Promise<void>
   saveStorefront: (id: string, data: StorefrontData) => Promise<void>
   requestPayment: (type: 'store' | 'product' | 'other', id: string, amount: number, currency: 'UZS' | 'COIN' | 'STARS', provider: 'manual' | 'click' | 'payme' | 'telegram_stars', contact: string) => Promise<void>
+  claimDailyReward: () => Promise<number>
+  trackEvent: (storeId: string, event: 'store_visit' | 'product_click' | 'order_click', productId?: string) => Promise<void>
   setUsername: (name: string) => Promise<void>
   clearSyncError: () => void
 }
@@ -233,6 +235,18 @@ export function MallProvider({ children }: { children: React.ReactNode }) {
       const { error } = await supabase.rpc('create_payment_request', { p_purchase_type: type, p_target_id: id, p_amount: amount, p_currency: currency, p_provider: provider, p_contact: contact })
       if (error) { setData((old) => ({ ...old, syncError: message(error) })); throw error }
       await loadRemoteData(data.userId!)
+    },
+    claimDailyReward: async () => {
+      if (!supabase || data.syncMode !== 'online') throw new Error('Kunlik bonus uchun onlayn profil kerak.')
+      const { data: reward, error } = await supabase.rpc('claim_daily_reward')
+      if (error) throw error
+      await loadRemoteData(data.userId!)
+      return Number(reward) || 0
+    },
+    trackEvent: async (storeId, event, productId) => {
+      if (!supabase || data.syncMode !== 'online') return
+      const { error } = await supabase.rpc('track_store_event', { p_store_id: storeId, p_event_type: event, p_product_id: productId ?? null })
+      if (error) setData((old) => ({ ...old, syncError: message(error) }))
     },
     setUsername: async (name) => {
       const username = name.trim().slice(0, 32)
