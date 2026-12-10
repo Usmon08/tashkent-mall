@@ -9,6 +9,7 @@ export type Product = {
   price: number
   currency: 'UZS' | 'COIN'
   orderUrl: string
+  isDemo?: boolean
 }
 
 const samples: Record<string, [string, string, number, string][]> = {
@@ -38,7 +39,7 @@ export const starterProducts: Product[] = stores.flatMap((store) => (samples[sto
 })))
 
 export const tasks = [
-  { id: 'telegram-channel', title: 'Hamkor kanalga obuna bo‘ling', description: 'Telegram kanalni oching, obuna bo‘ling va demo rejimida tasdiqlang.', reward: 30, kind: 'demo' },
+  { id: 'telegram-channel', title: 'Hamkor kanalga obuna bo‘ling', description: 'Telegram kanalga obuna bo‘lib, a’zolikni tekshirtiring.', reward: 30, kind: 'demo' },
   { id: 'visit-two-stores', title: 'Ikki do‘konga kiring', description: 'Mall ichida istalgan ikkita do‘konni ochib ko‘ring.', reward: 20, kind: 'stores' },
   { id: 'find-hidden-coin', title: 'Yashirin Coinni toping', description: 'Atriumdagi oltin Coin belgisini bosing.', reward: 15, kind: 'coin' },
 ] as const

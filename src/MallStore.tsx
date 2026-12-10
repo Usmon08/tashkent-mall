@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { Product, starterProducts, tasks } from './catalog'
+import { supabase } from './lib/supabase'
 
+export type SyncMode = 'connecting' | 'local' | 'online' | 'offline'
 type MallData = {
   coins: number
   products: Product[]
@@ -8,21 +10,34 @@ type MallData = {
   visitedStoreIds: string[]
   foundCoinIds: string[]
   claimedStoreIds: string[]
+  ownedStoreIds: string[]
   ownedCosmeticIds: string[]
+  userId: string | null
+  username: string
+  syncMode: SyncMode
+  syncError: string | null
 }
 
+type TaskResult = { ok: boolean; message: string }
 type MallContextValue = MallData & {
-  visitStore: (id: string) => void
-  collectCoin: (id: string) => void
-  completeTask: (id: string) => void
-  claimStore: (id: string) => void
-  buyCosmetic: (id: string, cost: number) => void
-  saveProduct: (product: Product) => void
-  deleteProduct: (id: string) => void
+  visitStore: (id: string) => Promise<void>
+  collectCoin: (id: string) => Promise<void>
+  completeTask: (id: string) => Promise<void>
+  verifySubscription: () => Promise<TaskResult>
+  claimStore: (id: string) => Promise<boolean>
+  buyCosmetic: (id: string, cost: number) => Promise<void>
+  saveProduct: (product: Product) => Promise<void>
+  deleteProduct: (id: string) => Promise<void>
+  setUsername: (name: string) => Promise<void>
+  clearSyncError: () => void
 }
 
-const STORAGE_KEY = 'orbit-mall-v2'
-const initialData: MallData = { coins: 120, products: starterProducts, completedTaskIds: [], visitedStoreIds: [], foundCoinIds: [], claimedStoreIds: [], ownedCosmeticIds: [] }
+const STORAGE_KEY = 'orbit-mall-v3'
+const initialData: MallData = {
+  coins: 120, products: starterProducts.map((product) => ({ ...product, isDemo: true })),
+  completedTaskIds: [], visitedStoreIds: [], foundCoinIds: [], claimedStoreIds: [], ownedStoreIds: [],
+  ownedCosmeticIds: [], userId: null, username: 'Mehmon', syncMode: supabase ? 'connecting' : 'local', syncError: null,
+}
 const MallContext = createContext<MallContextValue | null>(null)
 
 function loadData(): MallData {
@@ -31,37 +46,176 @@ function loadData(): MallData {
     if (!saved) return initialData
     const data = JSON.parse(saved) as Partial<MallData>
     return {
-      ...initialData,
-      ...data,
-      products: Array.isArray(data.products) ? data.products : starterProducts,
+      ...initialData, ...data,
+      products: Array.isArray(data.products) ? data.products : initialData.products,
       coins: Number.isFinite(data.coins) ? Math.max(0, Number(data.coins)) : initialData.coins,
+      syncMode: supabase ? 'connecting' : 'local', syncError: null,
     }
   } catch { return initialData }
 }
 
+function message(error: unknown) {
+  return error instanceof Error ? error.message : 'So‘rov bajarilmadi. Birozdan keyin qayta urinib ko‘ring.'
+}
+
 export function MallProvider({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState<MallData>(loadData)
+
+  const loadRemoteData = async (userId: string) => {
+    if (!supabase) return
+    const [profile, remoteStores, remoteProducts, completions, visits, coins] = await Promise.all([
+      supabase.from('profiles').select('id, username, telegram_id, coins, avatar_items').eq('id', userId).single(),
+      supabase.from('stores').select('id, owner_id, is_claimed'),
+      supabase.from('products').select('id, store_id, title, price, currency, description, image_url, order_link').order('created_at', { ascending: false }),
+      supabase.from('user_task_completions').select('task_id').eq('user_id', userId),
+      supabase.from('user_store_visits').select('store_id').eq('user_id', userId),
+      supabase.from('user_coin_collections').select('coin_key').eq('user_id', userId),
+    ])
+    const error = profile.error || remoteStores.error || remoteProducts.error || completions.error || visits.error || coins.error
+    if (error) throw error
+    const sharedProducts: Product[] = (remoteProducts.data ?? []).map((row) => ({
+      id: row.id, storeId: row.store_id, name: row.title, price: Number(row.price), currency: row.currency,
+      description: row.description, imageUrl: row.image_url, orderUrl: row.order_link, isDemo: false,
+    }))
+    const profileData = profile.data
+    setData((old) => ({
+      ...old,
+      coins: profileData.coins,
+      username: profileData.username || old.username,
+      userId,
+      products: [...starterProducts.map((item) => ({ ...item, isDemo: true })), ...sharedProducts],
+      completedTaskIds: (completions.data ?? []).map((row) => row.task_id),
+      visitedStoreIds: (visits.data ?? []).map((row) => row.store_id),
+      foundCoinIds: (coins.data ?? []).map((row) => row.coin_key),
+      claimedStoreIds: (remoteStores.data ?? []).filter((row) => row.is_claimed).map((row) => row.id),
+      ownedStoreIds: (remoteStores.data ?? []).filter((row) => row.owner_id === userId).map((row) => row.id),
+      ownedCosmeticIds: Array.isArray(profileData.avatar_items) ? profileData.avatar_items : [],
+      syncMode: 'online', syncError: null,
+    }))
+  }
+
+  useEffect(() => {
+    let cancelled = false
+    async function connect() {
+      if (!supabase) { setData((old) => ({ ...old, syncMode: 'local' })); return }
+      try {
+        const current = await supabase.auth.getSession()
+        if (current.error) throw current.error
+        let session = current.data.session
+        if (!session) {
+          const login = await supabase.auth.signInAnonymously()
+          if (login.error) throw login.error
+          session = login.data.session
+        }
+        if (!session) throw new Error('Supabase sessiyasi yaratilmadi. Anonymous sign-in yoqilganini tekshiring.')
+        if (cancelled) return
+        await loadRemoteData(session.user.id)
+      } catch (error) {
+        if (!cancelled) setData((old) => ({ ...old, syncMode: 'offline', syncError: `Supabase ulanmagan: ${message(error)}` }))
+      }
+    }
+    void connect()
+    return () => { cancelled = true }
+  }, [])
+
   useEffect(() => { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)) }, [data])
 
   const value = useMemo<MallContextValue>(() => ({
     ...data,
-    visitStore: (id) => setData((old) => old.visitedStoreIds.includes(id) ? old : { ...old, visitedStoreIds: [...old.visitedStoreIds, id] }),
-    collectCoin: (id) => setData((old) => old.foundCoinIds.includes(id) ? old : { ...old, coins: old.coins + 10, foundCoinIds: [...old.foundCoinIds, id] }),
-    completeTask: (id) => setData((old) => {
-      if (old.completedTaskIds.includes(id)) return old
-      const task = tasks.find((item) => item.id === id)
-      if (!task) return old
-      if (task.kind === 'stores' && old.visitedStoreIds.length < 2) return old
-      if (task.kind === 'coin' && old.foundCoinIds.length < 1) return old
-      return { ...old, coins: old.coins + task.reward, completedTaskIds: [...old.completedTaskIds, id] }
-    }),
-    claimStore: (id) => setData((old) => old.claimedStoreIds.includes(id) || old.coins < 80 ? old : { ...old, coins: old.coins - 80, claimedStoreIds: [...old.claimedStoreIds, id] }),
-    buyCosmetic: (id, cost) => setData((old) => old.ownedCosmeticIds.includes(id) || old.coins < cost ? old : { ...old, coins: old.coins - cost, ownedCosmeticIds: [...old.ownedCosmeticIds, id] }),
-    saveProduct: (product) => setData((old) => {
-      const exists = old.products.some((item) => item.id === product.id)
-      return { ...old, products: exists ? old.products.map((item) => item.id === product.id ? product : item) : [...old.products, product] }
-    }),
-    deleteProduct: (id) => setData((old) => ({ ...old, products: old.products.filter((item) => item.id !== id) })),
+    clearSyncError: () => setData((old) => ({ ...old, syncError: null })),
+    visitStore: async (id) => {
+      if (supabase && data.syncMode === 'online') {
+        const { error } = await supabase.rpc('record_store_visit', { p_store_id: id })
+        if (error) { setData((old) => ({ ...old, syncError: message(error) })); return }
+        await loadRemoteData(data.userId!)
+      } else setData((old) => old.visitedStoreIds.includes(id) ? old : { ...old, visitedStoreIds: [...old.visitedStoreIds, id] })
+    },
+    collectCoin: async (id) => {
+      if (data.foundCoinIds.includes(id)) return
+      if (supabase && data.syncMode === 'online') {
+        const { error } = await supabase.rpc('claim_coin', { p_coin_key: id })
+        if (error) { setData((old) => ({ ...old, syncError: message(error) })); return }
+        await loadRemoteData(data.userId!)
+      } else setData((old) => old.foundCoinIds.includes(id) ? old : { ...old, coins: old.coins + 10, foundCoinIds: [...old.foundCoinIds, id] })
+    },
+    completeTask: async (id) => {
+      if (data.completedTaskIds.includes(id)) return
+      if (id === 'telegram-channel' && supabase && data.syncMode === 'online') return
+      if (supabase && data.syncMode === 'online') {
+        const { error } = await supabase.rpc('claim_mall_task', { p_task_id: id })
+        if (error) { setData((old) => ({ ...old, syncError: message(error) })); return }
+        await loadRemoteData(data.userId!)
+      } else setData((old) => {
+        if (old.completedTaskIds.includes(id)) return old
+        const task = tasks.find((item) => item.id === id)
+        if (!task || (task.kind === 'stores' && old.visitedStoreIds.length < 2) || (task.kind === 'coin' && old.foundCoinIds.length < 1)) return old
+        return { ...old, coins: old.coins + task.reward, completedTaskIds: [...old.completedTaskIds, id] }
+      })
+    },
+    verifySubscription: async () => {
+      if (!supabase || data.syncMode !== 'online') return { ok: false, message: 'Haqiqiy Telegram tekshiruvi uchun Supabase sozlamasi kerak.' }
+      const initData = window.Telegram?.WebApp?.initData
+      if (!initData) return { ok: false, message: 'Telegram Mini App ichidan oching; oddiy brauzerda Telegram sessiyasi tekshirilmaydi.' }
+      const { data: sessionData, error } = await supabase.auth.getSession()
+      if (error || !sessionData.session) return { ok: false, message: 'Profil sessiyasi topilmadi. Sahifani yangilang.' }
+      try {
+        const response = await fetch('/api/verify-sub', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionData.session.access_token}` },
+          body: JSON.stringify({ initData }),
+        })
+        const body = await response.json()
+        if (!response.ok) return { ok: false, message: body.error || 'Obuna tekshiruvi bajarilmadi.' }
+        await loadRemoteData(sessionData.session.user.id)
+        return { ok: true, message: body.awardedCoins ? `Tasdiqlandi: +${body.awardedCoins} Coin` : 'Obuna avval tasdiqlangan edi.' }
+      } catch (failure) { return { ok: false, message: message(failure) } }
+    },
+    claimStore: async (id) => {
+      if (data.claimedStoreIds.includes(id)) return false
+      if (data.coins < 80) return false
+      if (supabase && data.syncMode === 'online') {
+        const { error } = await supabase.rpc('claim_store', { p_store_id: id })
+        if (error) { setData((old) => ({ ...old, syncError: message(error) })); await loadRemoteData(data.userId!); return false }
+        await loadRemoteData(data.userId!)
+        return true
+      }
+      setData((old) => old.claimedStoreIds.includes(id) || old.coins < 80 ? old : { ...old, coins: old.coins - 80, claimedStoreIds: [...old.claimedStoreIds, id], ownedStoreIds: [...old.ownedStoreIds, id] })
+      return true
+    },
+    buyCosmetic: async (id, cost) => {
+      if (data.ownedCosmeticIds.includes(id) || data.coins < cost) return
+      if (supabase && data.syncMode === 'online') {
+        const { error } = await supabase.rpc('purchase_avatar_item', { p_item_id: id })
+        if (error) { setData((old) => ({ ...old, syncError: message(error) })); return }
+        await loadRemoteData(data.userId!)
+      } else setData((old) => old.ownedCosmeticIds.includes(id) || old.coins < cost ? old : { ...old, coins: old.coins - cost, ownedCosmeticIds: [...old.ownedCosmeticIds, id] })
+    },
+    saveProduct: async (product) => {
+      if (supabase && data.syncMode === 'online') {
+        const { error } = await supabase.from('products').upsert({ id: product.id, store_id: product.storeId, title: product.name, price: product.price, currency: product.currency, description: product.description, image_url: product.imageUrl, order_link: product.orderUrl })
+        if (error) { setData((old) => ({ ...old, syncError: message(error) })); throw error }
+        await loadRemoteData(data.userId!)
+      } else setData((old) => {
+        const exists = old.products.some((item) => item.id === product.id)
+        const clean = { ...product, isDemo: false }
+        return { ...old, products: exists ? old.products.map((item) => item.id === product.id ? clean : item) : [...old.products, clean] }
+      })
+    },
+    deleteProduct: async (id) => {
+      if (supabase && data.syncMode === 'online') {
+        const { error } = await supabase.from('products').delete().eq('id', id)
+        if (error) { setData((old) => ({ ...old, syncError: message(error) })); return }
+        await loadRemoteData(data.userId!)
+      } else setData((old) => ({ ...old, products: old.products.filter((item) => item.id !== id) }))
+    },
+    setUsername: async (name) => {
+      const username = name.trim().slice(0, 32)
+      if (!username) return
+      if (supabase && data.syncMode === 'online' && data.userId) {
+        const { error } = await supabase.from('profiles').update({ username }).eq('id', data.userId)
+        if (error) { setData((old) => ({ ...old, syncError: message(error) })); return }
+      }
+      setData((old) => ({ ...old, username }))
+    },
   }), [data])
 
   return <MallContext.Provider value={value}>{children}</MallContext.Provider>

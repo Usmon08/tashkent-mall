@@ -46,6 +46,17 @@ virtual-mall/
 └── vite.config.ts
 ```
 
-## Ma’lumotlar bazasi
+## 3-bosqich: Supabase va Telegram
 
-Supabase uchun boshlang‘ich PostgreSQL sxemasi `database/schema.sql` ichida. Coin mukofotlarini foydalanuvchi klientidan bevosita yozish mumkin emas: keyingi bosqichda transaction va obuna tasdig‘i server funksiyasi orqali atomik bajarilishi kerak.
+`database/schema.sql` Supabase SQL Editor uchun profil, 60 ta do‘kon, mahsulotlar, vazifalar va Coin yozuvlarini yaratadi. Brauzer Supabase anonymous auth orqali noyob `auth.users.id` oladi. Profil laqabi o‘zgarishi mumkin, Coin va do‘kon egaligi esa faqat cheklangan SQL funksiyalari orqali yangilanadi. `claim_store` bitta tranzaksiyada 80 Coin yechadi va do‘konni bir foydalanuvchiga bog‘laydi; RLS siyosati mahsulotni faqat do‘kon egasiga tahrirlashga ruxsat beradi.
+
+1. Supabase loyihangizda **Authentication → Sign In / Providers → Anonymous Sign-Ins** ni yoqing.
+2. `database/schema.sql` ni Supabase SQL Editor’da ishga tushiring (bu boshlang‘ich sxema; avvalgi stage-1 jadvallari qo‘llangan bazaga migratsiya sifatida ko‘r-ko‘rona qayta ishlatmang).
+3. Vercel project env vars-ga `VITE_SUPABASE_URL` va `VITE_SUPABASE_ANON_KEY` qo‘shing. Serverless function uchun `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHANNEL_ID` ni qo‘shing. Maxfiy kalitlar faqat Vercel’da turishi kerak.
+4. Botni kanalga admin qilib qo‘ying va `TELEGRAM_CHANNEL_ID` ni `@kanal_nomi` ko‘rinishida kiriting. Telegram task Telegram Mini App ichida `initData` imzosini tekshirib, so‘ng `getChatMember` chaqiradi.
+
+Supabase env bo‘lmasa, dastur LocalStorage fallback’iga o‘tadi. Online rejimda mahsulotlar, profil, Coinlar, tashriflar va do‘kon egaligi barcha foydalanuvchilar uchun umumiy bo‘ladi. Nickname orqali anonim profil ayni qurilmada davom etadi; Telegram ID obuna taski tasdiqlanganda profilga bog‘lanadi.
+
+## Yuklanish tezligi
+
+3D scena `React.lazy` / `Suspense` bilan alohida chunk’da ochiladi; `vite.config.ts` Three.js, R3F, React va Supabase paketlarini vendor chunk’lariga ajratadi. Birinchi sahifa UI ko‘rinishini 3D chunk kutib to‘xtatmaydi.
