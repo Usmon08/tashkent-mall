@@ -9,6 +9,9 @@ type MallData = {
   products: Product[]
   storefronts: Record<string, StorefrontData>
   paymentRequests: { id: string; target_id: string; status: string; amount: number; currency: string; created_at: string }[]
+  referralCode: string
+  checkinStreak: number
+  promoSlots: { slot_key: 'atrium' | 'escalator'; store_id: string | null; ends_at: string | null }[]
   completedTaskIds: string[]
   visitedStoreIds: string[]
   foundCoinIds: string[]
@@ -35,13 +38,16 @@ type MallContextValue = MallData & {
   requestPayment: (type: 'store' | 'product' | 'other', id: string, amount: number, currency: 'UZS' | 'COIN' | 'STARS', provider: 'manual' | 'click' | 'payme' | 'telegram_stars', contact: string) => Promise<void>
   claimDailyReward: () => Promise<number>
   trackEvent: (storeId: string, event: 'store_visit' | 'product_click' | 'order_click', productId?: string) => Promise<void>
+  claimCheckin: () => Promise<{ streak: number; reward: number; already: boolean }>
+  applyReferral: (code: string) => Promise<number>
   setUsername: (name: string) => Promise<void>
+  claimPromo: (slot: 'atrium' | 'escalator', storeId: string) => Promise<void>
   clearSyncError: () => void
 }
 
 const STORAGE_KEY = 'orbit-mall-v3'
 const initialData: MallData = {
-  coins: 120, products: starterProducts.map((product) => ({ ...product, isDemo: true })), storefronts: {}, paymentRequests: [],
+  coins: 120, products: starterProducts.map((product) => ({ ...product, isDemo: true })), storefronts: {}, paymentRequests: [], referralCode: '', checkinStreak: 0, promoSlots: [],
   completedTaskIds: [], visitedStoreIds: [], foundCoinIds: [], claimedStoreIds: [], ownedStoreIds: [],
   ownedCosmeticIds: [], userId: null, username: 'Mehmon', syncMode: supabase ? 'connecting' : 'local', syncError: null,
 }
@@ -70,16 +76,18 @@ export function MallProvider({ children }: { children: React.ReactNode }) {
 
   const loadRemoteData = async (userId: string) => {
     if (!supabase) return
-    const [profile, remoteStores, remoteProducts, completions, visits, coins, paymentRequests] = await Promise.all([
-      supabase.from('profiles').select('id, username, telegram_id, coins, avatar_items').eq('id', userId).single(),
+    const [profile, remoteStores, remoteProducts, completions, visits, coins, paymentRequests, checkin, promos] = await Promise.all([
+      supabase.from('profiles').select('id, username, telegram_id, coins, avatar_items, referral_code').eq('id', userId).single(),
       supabase.from('stores').select('id, floor, name, category, owner_id, is_claimed, banner_color, description, social_link, contact_link, listing_status, listing_price, listing_currency'),
       supabase.from('products').select('id, store_id, title, price, currency, description, image_url, order_link, gallery_urls, discount_percent').order('created_at', { ascending: false }),
       supabase.from('user_task_completions').select('task_id').eq('user_id', userId),
       supabase.from('user_store_visits').select('store_id').eq('user_id', userId),
       supabase.from('user_coin_collections').select('coin_key').eq('user_id', userId),
       supabase.from('payment_requests').select('id, target_id, status, amount, currency, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(20),
+      supabase.from('user_checkins').select('streak_day, checkin_day').eq('user_id', userId).order('checkin_day', { ascending: false }).limit(1).maybeSingle(),
+      supabase.from('promo_slots').select('slot_key, store_id, ends_at').gt('ends_at', new Date().toISOString()),
     ])
-    const error = profile.error || remoteStores.error || remoteProducts.error || completions.error || visits.error || coins.error || paymentRequests.error
+    const error = profile.error || remoteStores.error || remoteProducts.error || completions.error || visits.error || coins.error || paymentRequests.error || checkin.error || promos.error
     if (error) throw error
     const sharedProducts: Product[] = (remoteProducts.data ?? []).map((row) => ({
       id: row.id, storeId: row.store_id, name: row.title, price: Number(row.price), currency: row.currency,
@@ -99,6 +107,9 @@ export function MallProvider({ children }: { children: React.ReactNode }) {
         listingCurrency: row.listing_currency,
       }])),
       paymentRequests: paymentRequests.data ?? [],
+      referralCode: profileData.referral_code ?? '',
+      checkinStreak: checkin.data?.streak_day ?? 0,
+      promoSlots: promos.data ?? [],
       completedTaskIds: (completions.data ?? []).map((row) => row.task_id),
       visitedStoreIds: (visits.data ?? []).map((row) => row.store_id),
       foundCoinIds: (coins.data ?? []).map((row) => row.coin_key),
@@ -247,6 +258,27 @@ export function MallProvider({ children }: { children: React.ReactNode }) {
       if (!supabase || data.syncMode !== 'online') return
       const { error } = await supabase.rpc('track_store_event', { p_store_id: storeId, p_event_type: event, p_product_id: productId ?? null })
       if (error) setData((old) => ({ ...old, syncError: message(error) }))
+    },
+    claimCheckin: async () => {
+      if (!supabase || data.syncMode !== 'online') throw new Error('Kunlik kirish uchun onlayn profil kerak.')
+      const { data: result, error } = await supabase.rpc('claim_daily_checkin')
+      if (error) throw error
+      const row = Array.isArray(result) ? result[0] : result
+      await loadRemoteData(data.userId!)
+      return { streak: Number(row?.streak_day ?? 1), reward: Number(row?.reward_coins ?? 0), already: Boolean(row?.already_claimed) }
+    },
+    applyReferral: async (code) => {
+      if (!supabase || data.syncMode !== 'online') return 0
+      const { data: reward, error } = await supabase.rpc('apply_referral', { p_code: code })
+      if (error) throw error
+      await loadRemoteData(data.userId!)
+      return Number(reward) || 0
+    },
+    claimPromo: async (slot, storeId) => {
+      if (!supabase || data.syncMode !== 'online') throw new Error('Reklama joyini band qilish uchun onlayn profil kerak.')
+      const { error } = await supabase.rpc('claim_promo_slot', { p_slot_key: slot, p_store_id: storeId })
+      if (error) throw error
+      await loadRemoteData(data.userId!)
     },
     setUsername: async (name) => {
       const username = name.trim().slice(0, 32)

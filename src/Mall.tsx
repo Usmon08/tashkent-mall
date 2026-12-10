@@ -1,10 +1,11 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Text } from '@react-three/drei'
 import * as THREE from 'three'
 import { floorHeight, stores } from './types'
 import type { StorefrontData } from './types'
-import type { MallPlayer } from './useMallPresence'
+import type { MallPlayer, MallReaction } from './useMallPresence'
+import type { Product } from './catalog'
 
 const FLOOR_SIZE = 48
 const palette = ['#172439', '#1a2940', '#202943', '#1a2c41', '#172438']
@@ -26,7 +27,23 @@ function RepeatedColumns() {
   </instancedMesh>
 }
 
-function Storefront({ store, active, storefront, onSelect }: { store: typeof stores[number]; active: boolean; storefront?: StorefrontData; onSelect: () => void }) {
+function ProductPoster({ product, color }: { product: Product; color: string }) {
+  const [texture, setTexture] = useState<THREE.Texture | null>(null)
+  useEffect(() => {
+    if (!product.imageUrl) return
+    const loader = new THREE.TextureLoader(); loader.crossOrigin = 'anonymous'
+    loader.load(product.imageUrl, (loaded) => { loaded.colorSpace = THREE.SRGBColorSpace; setTexture(loaded) }, undefined, () => undefined)
+    return () => { texture?.dispose() }
+  }, [product.imageUrl])
+  return <group position={[-2.2, 1.25, 2.81]}>
+    <mesh><planeGeometry args={[1.25, 1.45]}/><meshBasicMaterial map={texture ?? undefined} color={texture ? '#ffffff' : color} /></mesh>
+    {product.discountPercent ? <><mesh position={[0.4, 0.53, 0.015]}><planeGeometry args={[0.62, 0.25]}/><meshBasicMaterial color="#d5405a"/></mesh><Text position={[0.4,0.52,0.03]} fontSize={0.14} color="#fff" anchorX="center" anchorY="middle">-{product.discountPercent}%</Text></> : null}
+    <mesh position={[0, -0.88, 0.01]}><planeGeometry args={[1.7, 0.3]}/><meshBasicMaterial color="#111a28"/></mesh>
+    <Text position={[0,-0.88,0.03]} fontSize={0.13} maxWidth={1.6} color="#fff" anchorX="center" anchorY="middle">{product.name.slice(0,22)}</Text>
+  </group>
+}
+
+function Storefront({ store, active, storefront, product, onSelect }: { store: typeof stores[number]; active: boolean; storefront?: StorefrontData; product?: Product; onSelect: () => void }) {
   const [x, , z] = store.position
   const horizontal = Math.abs(z) > Math.abs(x)
   const rotation = horizontal ? 0 : (x > 0 ? -Math.PI / 2 : Math.PI / 2)
@@ -37,6 +54,20 @@ function Storefront({ store, active, storefront, onSelect }: { store: typeof sto
     <mesh position={[0, 1.35, 2.71]}><planeGeometry args={[5.8, 1.8]} /><meshStandardMaterial color={storefront?.bannerColor ?? store.color} emissive={storefront?.bannerColor ?? store.color} emissiveIntensity={0.45} /></mesh>
     <Text position={[0, 2.1, 2.76]} fontSize={0.65} color="#101725" anchorX="center" anchorY="middle" fontWeight="bold">{store.name}</Text>
     <Text position={[0, 0.28, 2.76]} fontSize={0.22} color="#dbe7f5" anchorX="center" anchorY="middle">{store.category}</Text>
+    {product && <ProductPoster product={product} color={store.color}/>}
+  </group>
+}
+
+function PromoStand({ store, slot }: { store?: typeof stores[number]; slot: 'atrium' | 'escalator' }) {
+  const position: [number, number, number] = slot === 'atrium' ? [0, 0, -8] : [13, 5, 7]
+  return <group position={position}>
+    <mesh position={[0, 1.55, 0]} castShadow><boxGeometry args={[3.8, 2.2, 0.16]}/><meshStandardMaterial color="#152238" metalness={0.65} roughness={0.3}/></mesh>
+    <mesh position={[0, 1.55, 0.1]}><planeGeometry args={[3.55, 1.95]}/><meshBasicMaterial color={store?.color ?? '#142941'}/></mesh>
+    <Text position={[0, 2.08, 0.13]} fontSize={0.28} maxWidth={3.2} color="#f4d37c" anchorX="center" anchorY="middle">{store ? 'HAFTANING TOP DO‘KONI' : 'ORBIT MALL • REKLAMA'}</Text>
+    <Text position={[0, 1.54, 0.13]} fontSize={0.48} maxWidth={3.2} color="#ffffff" anchorX="center" anchorY="middle" fontWeight="bold">{store?.name ?? 'JOYINGIZNI BAND QILING'}</Text>
+    <Text position={[0, 1.02, 0.13]} fontSize={0.2} maxWidth={3.2} color="#b8c7d8" anchorX="center" anchorY="middle">{store?.category ?? 'Haftalik reklama joyi'}</Text>
+    <mesh position={[0, 0.55, 0]}><boxGeometry args={[0.16, 1.1, 0.25]}/><meshStandardMaterial color="#91a7bc" metalness={0.75}/></mesh>
+    <mesh position={[0, 0.08, 0]}><boxGeometry args={[1.8, 0.12, 0.8]}/><meshStandardMaterial color="#687c91" metalness={0.75}/></mesh>
   </group>
 }
 
@@ -59,7 +90,7 @@ function CoinPickup({ id, collected, onCollect }: { id: string; collected: boole
   </group>
 }
 
-export function Mall({ selectedStore, onSelectStore, collectedCoinIds, onCollectCoin, storefronts = {} }: { selectedStore: string | null; onSelectStore: (id: string) => void; collectedCoinIds: string[]; onCollectCoin: (id: string) => void; storefronts?: Record<string, StorefrontData> }) {
+export function Mall({ selectedStore, onSelectStore, collectedCoinIds, onCollectCoin, storefronts = {}, products = [], promoSlots = [] }: { selectedStore: string | null; onSelectStore: (id: string) => void; collectedCoinIds: string[]; onCollectCoin: (id: string) => void; storefronts?: Record<string, StorefrontData>; products?: Product[]; promoSlots?: {slot_key: 'atrium'|'escalator'; store_id: string|null}[] }) {
   const floors = useMemo(() => Array.from({ length: 5 }, (_, i) => i), [])
   return <>
     <color attach="background" args={['#0a1020']} /><fog attach="fog" args={['#0a1020', 58, 105]} />
@@ -73,10 +104,11 @@ export function Mall({ selectedStore, onSelectStore, collectedCoinIds, onCollect
       <mesh position={[0, 0.55, 0]}><boxGeometry args={[18.2, 0.12, 0.16]} /><meshStandardMaterial color="#71dcca" metalness={0.6} roughness={0.2} /></mesh>
       <mesh position={[0, 0.55, 0]}><boxGeometry args={[0.16, 0.12, 18.2]} /><meshStandardMaterial color="#71dcca" metalness={0.6} roughness={0.2} /></mesh>
       <Text position={[-20.5, 0.25, -20.5]} fontSize={0.9} color="#d9e6f4" anchorX="left" anchorY="middle">{`0${floor + 1} / QAVAT`}</Text>
-      {stores.filter((store) => store.floor === floor + 1).map((store) => <Storefront key={store.id} store={store} storefront={storefronts[store.id]} active={selectedStore === store.id} onSelect={() => onSelectStore(store.id)} />)}
+      {stores.filter((store) => store.floor === floor + 1).map((store) => <Storefront key={store.id} store={store} storefront={storefronts[store.id]} product={products.find((item) => item.storeId === store.id && !item.isDemo)} active={selectedStore === store.id} onSelect={() => onSelectStore(store.id)} />)}
       {floor % 2 === 0 && <CoinPickup id={`hidden-coin-${floor + 1}`} collected={collectedCoinIds.includes(`hidden-coin-${floor + 1}`)} onCollect={onCollectCoin} />}
       {floor < 4 && <><Escalator position={[10, 0, 9]} /><Escalator position={[13, 0, 9]} reverse /><mesh position={[-16, 1.4, -7]}><boxGeometry args={[2.5, 2.8, 2.5]} /><meshStandardMaterial color="#7da1bb" metalness={0.75} roughness={0.2} transparent opacity={0.65} /></mesh></>}
     </group>)}
+    {(['atrium','escalator'] as const).map((slot) => { const placement=promoSlots.find((item)=>item.slot_key===slot); const store=stores.find((item)=>item.id===placement?.store_id); return <PromoStand key={slot} store={store} slot={slot}/> })}
     <RepeatedColumns />
     <mesh position={[0, 12.5, 0]}><boxGeometry args={[FLOOR_SIZE, 0.2, FLOOR_SIZE]} /><meshStandardMaterial color="#24334a" side={THREE.DoubleSide} transparent opacity={0.18} /></mesh>
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.35, 0]} receiveShadow><planeGeometry args={[200, 200]} /><meshStandardMaterial color="#0d1423" /></mesh>
@@ -118,11 +150,15 @@ export function Avatar({ input, yaw, floor, onNearStore, onPosition }: { input: 
   </group>
 }
 
-export function RemoteAvatar({ player }: { player: MallPlayer }) {
-  return <group position={[player.x, player.floor * floorHeight, player.z]}>
+export function RemoteAvatar({ player, reaction }: { player: MallPlayer; reaction?: MallReaction }) {
+  const ref=useRef<THREE.Group>(null!)
+  useFrame((_,dt)=>{ if(ref.current) { const target=new THREE.Vector3(player.x,player.floor*floorHeight,player.z); ref.current.position.lerp(target,1-Math.exp(-dt*10)) } })
+  return <group ref={ref} position={[player.x, player.floor * floorHeight, player.z]}>
     <mesh position={[0, 1.05, 0]}><capsuleGeometry args={[0.38, 0.95, 4, 8]} /><meshStandardMaterial color="#a98cff" roughness={0.4} /></mesh>
     <mesh position={[0, 1.95, 0]}><sphereGeometry args={[0.32, 14, 14]} /><meshStandardMaterial color="#f1c6a6" roughness={0.5} /></mesh>
     <Text position={[0, 2.58, 0]} fontSize={0.28} color="#ffffff" anchorX="center" anchorY="middle" outlineWidth={0.035} outlineColor="#101725">{player.username.slice(0, 18)}</Text>
+    {(player.isVip || player.isOwner) && <Text position={[0,2.92,0]} fontSize={0.17} color={player.isOwner?'#f1ca69':'#7de4d1'} anchorX="center" anchorY="middle">{player.isOwner?'STORE OWNER':'VIP'}</Text>}
+    {reaction && <Text position={[0,3.65,0]} fontSize={0.62} color="#fff" anchorX="center" anchorY="middle">{reaction.emoji}</Text>}
   </group>
 }
 
