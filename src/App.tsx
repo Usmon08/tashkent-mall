@@ -1,7 +1,7 @@
 import { useSamsungCatalog } from './useSamsungCatalog'
 import { rotationFor } from './navigation'
 import { modelLink, orderLink, productImages, productPrice } from './productMedia'
-import UserAccess from './UserAccess'
+import RequireAuth from './RequireAuth'
 import { ErrorBoundary } from './ErrorBoundary'
 import type { SceneQuality } from './MallCanvas'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
@@ -330,53 +330,5 @@ function MallEntry() {
 }
 
 export default function App() {
-  const [identity,setIdentity]=useState<string | null>(null)
-  const [email,setEmail]=useState('')
-  const [ready,setReady]=useState(!supabase)
-  const [accessOpen,setAccessOpen]=useState(false)
-  const [error,setError]=useState('')
-  const [leaving,setLeaving]=useState(false)
-  useEffect(()=>{
-    if(!supabase) return
-    let disposed=false
-    let received=false
-    const accept=(session: {user:{id:string;email?:string;is_anonymous?:boolean}} | null)=>{
-      if(disposed) return
-      setIdentity(session?.user.id ?? null)
-      setEmail(session && !session.user.is_anonymous ? session.user.email ?? 'Foydalanuvchi' : '')
-      setReady(true)
-      setAccessOpen(false)
-    }
-    const {data}=supabase.auth.onAuthStateChange((_event,session)=>{received=true;accept(session)})
-    void supabase.auth.getSession().then(result=>{
-      if(disposed) return
-      const url=new URL(location.href)
-      const hash=new URLSearchParams(url.hash.slice(1))
-      if(result.error || url.searchParams.has('error') || hash.has('error')) {
-        setError('Akkauntni tasdiqlash yakunlanmadi. Kirish oynasidan qayta urining.')
-      }
-      if(!received) accept(result.data.session)
-      for(const key of ['code','error','error_code','error_description']) url.searchParams.delete(key)
-      if(hash.has('error')||hash.has('access_token')) url.hash=''
-      history.replaceState(history.state,'',url.pathname+url.search+url.hash)
-    })
-    return ()=>{disposed=true;data.subscription.unsubscribe()}
-  },[])
-  return <>
-    <div className="user-session-actions">
-      {email ? <><span>{email}</span><button disabled={leaving} onClick={async()=>{
-        if(!supabase || leaving) return
-        setLeaving(true)
-        setError('')
-        const result=await supabase.auth.signOut({scope:'local'})
-        if(result.error) setError('Chiqish amalga oshmadi. Qayta urining.')
-        setLeaving(false)
-      }}>{leaving?'Chiqilmoqda…':'Chiqish'}</button></> :
-      <button onClick={()=>setAccessOpen(true)}>Kirish</button>}
-      {error && <span role="alert">{error}</span>}
-    </div>
-    {ready ? <MallProvider key={identity ?? 'guest'}><MallEntry/></MallProvider> : <main className="character-entry" role="status">Sessiya tekshirilmoqda…</main>}
-    {accessOpen && <UserAccess onClose={()=>setAccessOpen(false)}/>}
-  </>
+  return <RequireAuth>{identity=><MallProvider key={identity}><MallEntry/></MallProvider>}</RequireAuth>
 }
-
