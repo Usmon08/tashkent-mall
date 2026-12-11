@@ -3,7 +3,8 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { commerceError, validateProduct } from './commerce'
 import { Product, starterProducts, tasks } from './catalog'
 import { supabase } from './lib/supabase'
-import type { StorefrontData } from './types'
+import { stores, type StorefrontData } from './types'
+import { presentStores } from './brands'
 
 export type SyncMode = 'connecting' | 'local' | 'online' | 'offline'
 type MallData = {
@@ -98,7 +99,7 @@ export function MallProvider({ children }: { children: React.ReactNode }) {
     if (!mounted.current || request !== revision.current) return
     const products: Product[] = (catalog.data ?? []).map(row => ({ id: row.id, storeId: row.store_id, name: row.title, price: Number(row.price), currency: row.currency, description: row.description, imageUrl: row.image_url, orderUrl: row.order_link, galleryUrls: row.gallery_urls ?? [], discountPercent: row.discount_percent ?? 0, isDemo: false }))
     setData(old => ({ ...old, userId: null, ownedStoreIds: [], products,
-      storefronts: Object.fromEntries((storefronts.data ?? []).map(row => [row.id, { ownerId: row.owner_id, bannerColor: row.banner_color, description: row.description, socialLink: row.social_link, contactLink: row.contact_link, listingStatus: row.listing_status, listingPrice: row.listing_price, listingCurrency: row.listing_currency }])),
+      storefronts: Object.fromEntries((storefronts.data ?? []).map(row => [row.id, { name: row.name, category: row.category, ownerId: row.owner_id, bannerColor: row.banner_color, description: row.description, socialLink: row.social_link, contactLink: row.contact_link, listingStatus: row.listing_status, listingPrice: row.listing_price, listingCurrency: row.listing_currency }])),
       claimedStoreIds: (storefronts.data ?? []).filter(row => row.is_claimed).map(row => row.id), syncMode: 'local', syncError: null }))
   }
 
@@ -132,7 +133,7 @@ export function MallProvider({ children }: { children: React.ReactNode }) {
       userId,
       products: sharedProducts,
       storefronts: Object.fromEntries((remoteStores.data ?? []).map((row) => [row.id, {
-        ownerId: row.owner_id, bannerColor: row.banner_color, description: row.description, socialLink: row.social_link,
+        name: row.name, category: row.category, ownerId: row.owner_id, bannerColor: row.banner_color, description: row.description, socialLink: row.social_link,
         contactLink: row.contact_link, listingStatus: row.listing_status, listingPrice: row.listing_price,
         listingCurrency: row.listing_currency,
       }])),
@@ -392,3 +393,5 @@ export function useMallStore() {
   if (!context) throw new Error('useMallStore must be used inside MallProvider')
   return context
 }
+
+export function useMallStores() { const mall=useMallStore(); return useMemo(()=>presentStores(stores,mall.storefronts,mall.products),[mall.storefronts,mall.products]) }
