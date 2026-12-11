@@ -42,7 +42,7 @@ function StoreModal({ storeId, onClose, onManage, onEnter, onInspect }: { storeI
   const storefront = mall.storefronts[storeId]
   const request = mall.paymentRequests.find((item) => item.target_id === storeId && item.status === 'pending')
   const realProducts = products.filter(product => product.storeId === storeId && !product.isDemo)
-  const list = realProducts.length ? realProducts : demoAssortment(storeId)
+  const list = realProducts.length ? realProducts : storefront?.ownerId ? [] : demoAssortment(storeId)
   if (!store) return null
   const share = async () => { const url = `${location.origin}${location.pathname}?store=${encodeURIComponent(storeId)}`; const text = `${store.name} — ORBIT Virtual Mall'dagi do‘kon`; if (navigator.share) await navigator.share({ title: store.name, text, url }); else { await navigator.clipboard.writeText(`${text}\n${url}`); setFeedback('Do‘kon havolasi nusxalandi.') } }
   return <Modal onClose={onClose} className="store-modal">
@@ -78,8 +78,9 @@ function TasksModal({ onClose }: { onClose: () => void }) {
       return <article className="task-card" key={task.id}><div className="task-reward">+{task.reward}<small>COIN</small></div><div className="task-text"><b>{task.title}</b><span>{task.description}</span>{task.kind === 'demo' && mall.syncMode !== 'online' && <small className="demo-note">Local rejimida tasdiq demo hisoblanadi.</small>}</div>
         {done ? <span className="done-label"><BadgeCheck size={15}/> Bajarildi</span> : task.kind === 'demo' ? <div className="task-actions"><a className="soft-button" href={telegramChannelUrl} target="_blank" rel="noreferrer">Kanalni ochish</a><button className="primary-button" onClick={async () => {
           if (mall.syncMode === 'online') { const result = await mall.verifySubscription(); setFeedback(result.message) }
-          else { await mall.completeTask(task.id); setFeedback('Local demo mukofoti berildi. Haqiqiy tekshiruv uchun Telegram Mini App va server maxfiy kalitlari kerak.') }
-        }}>{mall.syncMode === 'online' ? 'Obunani tekshirish' : 'Demo: tasdiqlash'}</button></div> : <button className="soft-button" disabled={!ready} onClick={() => void mall.completeTask(task.id)}>{ready ? 'Mukofotni olish' : 'Avval bajaring'}</button>}
+          else if (supabase) setFeedback('Avval hisobingizga kiring va internetga ulaning. Mukofot berilmadi.')
+          else { await mall.completeTask(task.id); setFeedback('DEMO: sinov Coini berildi. Haqiqiy mukofot emas.') }
+        }}>{mall.syncMode === 'online' ? 'Obunani tekshirish' : supabase ? 'Kirish kerak' : 'Demo: tasdiqlash'}</button></div> : <button className="soft-button" disabled={!ready} onClick={() => void mall.completeTask(task.id)}>{ready ? 'Mukofotni olish' : 'Avval bajaring'}</button>}
       </article>
     })}</div>
     {feedback && <div className="action-feedback">{feedback}</div>}
@@ -98,7 +99,7 @@ function CosmeticsModal({ onClose }: { onClose: () => void }) {
 
 function ProfileModal({ onClose }: { onClose: () => void }) {
   const mall = useMallStore(), [name, setName] = useState(mall.username), [saved, setSaved] = useState(false)
-  return <Modal onClose={onClose}><div className="modal-kicker"><UserRound size={15}/> PROFIL</div><h2>Mehmon profili</h2>
+  return <Modal onClose={onClose}><div className="modal-kicker"><UserRound size={15}/> PROFIL</div><h2>{mall.userId ? 'Mening profilim' : 'Mehmon profili'}</h2>
     <p className="modal-subtitle">{window.Telegram?.WebApp?.initDataUnsafe?.user?.username ? `@${window.Telegram.WebApp.initDataUnsafe.user.username} · ` : ''}Profil ID: {mall.userId ? mall.userId.slice(0, 8) : 'local-demo'} · {mall.syncMode === 'online' ? 'Supabase bilan sinxron' : mall.syncMode === 'local' ? 'Faqat shu qurilmada' : 'Ulanish kutilmoqda'}</p>
     <label className="profile-name-label">Ko‘rinadigan ism<input maxLength={32} value={name} onChange={(e) => setName(e.target.value)} placeholder="Ismingiz"/></label>
     <button className="primary-button profile-save" onClick={async () => { await mall.setUsername(name); setSaved(true) }}>Ismni saqlash</button>{saved && <div className="action-feedback">Profil yangilandi.</div>}
@@ -130,7 +131,7 @@ function StatsModal({ onClose, storeId }: { onClose: () => void; storeId: string
 function ClaimCard({ store, onClaim }: { store: typeof stores[number]; onClaim: (id: string) => void }) {
   const mall = useMallStore(), claimed = mall.claimedStoreIds.includes(store.id)
   return <div className="claim-card"><span className="store-swatch" style={{ background: store.color }}/><div><b>{store.name}</b><small>{store.category} · {store.floor}-qavat</small></div>
-    <button className="primary-button" disabled={claimed || mall.coins < 80} onClick={() => onClaim(store.id)}>{claimed ? 'Band qilingan' : mall.coins < 80 ? '80 Coin kerak' : '80 Coin · Band qilish'}</button>
+    <button className="primary-button" disabled={claimed || mall.coins < 80 || (!!supabase && mall.syncMode !== 'online')} onClick={() => onClaim(store.id)}>{claimed ? 'Band qilingan' : supabase && !mall.userId ? 'Hisobga kirish kerak' : mall.coins < 80 ? '80 Coin kerak' : '80 Coin · Band qilish'}</button>
   </div>
 }
 
@@ -148,12 +149,12 @@ function AdminModal({ onClose, initialStoreId }: { onClose: () => void; initialS
   const reset = () => { setEditing(null); setName(''); setDescription(''); setPrice(''); setCurrency('UZS'); setImageUrl(''); setOrderUrl(''); setGalleryUrls(''); setModelUrl(''); setDiscount('0') }
   const edit = (product: Product) => { setEditing(product); setName(product.name); setDescription(product.description); setPrice(String(product.price)); setCurrency(product.currency); setImageUrl(product.imageUrl); setOrderUrl(product.orderUrl); setModelUrl(modelLink(product)??''); setGalleryUrls((product.galleryUrls ?? []).filter(url=>url!==modelLink(product)).join(', ')); setDiscount(String(product.discountPercent ?? 0)) }
   const submit = (event: FormEvent) => {
-    event.preventDefault(); if (!name.trim() || !storeId || !Number(price)) return
+    event.preventDefault(); if (!name.trim() || !storeId || !price.trim()) return
     void mall.saveProduct({ id: editing?.id ?? crypto.randomUUID(), storeId, name: name.trim(), description: description.trim(), price: Number(price), currency, imageUrl: imageUrl.trim(), orderUrl: orderUrl.trim(), galleryUrls: [...galleryUrls.split(',').map((url) => url.trim()).filter(Boolean).slice(0, modelUrl.trim()?4:5), ...(modelUrl.trim()?[modelUrl.trim()]:[])], discountPercent: Math.min(90, Math.max(0, Number(discount) || 0)) }).then(reset).catch(() => undefined)
   }
   const claim = async (id: string) => { if (await mall.claimStore(id)) setStoreId(id) }
   return <Modal onClose={onClose} className="admin-modal"><div className="modal-kicker"><StoreIcon size={15}/> DO‘KON EGASI</div><h2>Do‘kon boshqaruvi</h2>
-    <p className="modal-subtitle">{mall.syncMode === 'online' ? 'O‘zgarishlar barcha foydalanuvchilarga ko‘rinadi.' : 'Demo rejimida o‘zgarishlar shu brauzerda saqlanadi.'} Do‘kon narxi 80 Coin.</p>
+    <p className="modal-subtitle">{mall.syncMode === 'online' ? 'O‘zgarishlar server tasdig‘idan keyin barcha foydalanuvchilarga ko‘rinadi.' : supabase ? 'Do‘kon boshqaruvi uchun hisobingizga kiring va internetga ulaning.' : 'DEMO: bu rejim haqiqiy savdo qilmaydi.'} Do‘konni Coin bilan band qilish: 80 Coin.</p>
     {!owned.length ? <><div className="claim-banner"><b>O‘z do‘koningizni band qiling</b><span>Band qilingandan so‘ng egasi mahsulot qo‘sha oladi.</span></div><div className="claim-grid">{stores.map((store) => <ClaimCard key={store.id} store={store} onClaim={(id) => void claim(id)}/>)}</div></> : <>
       <div className="owned-tabs">{owned.map((store) => <button key={store.id} className={storeId === store.id ? 'active' : ''} onClick={() => { setStoreId(store.id); reset() }}>{store.name}</button>)}{available.length > 0 && <button className="claim-more" onClick={() => setStoreId('')}>+ Yana band qilish</button>}</div>
       {!storeId ? <div className="claim-grid">{available.map((store) => <ClaimCard key={store.id} store={store} onClaim={(id) => void claim(id)}/>)}</div> : <>
@@ -362,4 +363,3 @@ export default function App() {
     {accessOpen && <UserAccess onClose={()=>setAccessOpen(false)}/>}
   </>
 }
-
