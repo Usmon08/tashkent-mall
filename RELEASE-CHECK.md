@@ -125,6 +125,14 @@ Supabase public settings o'qildi — email yoqilgan, signup ruxsat etilgan, Goog
 on_auth_user_created_profile triggeri mavjudligi faqat o'qish bilan tekshirildi.
 Google Cloud OAuth Client va Supabase Google konfiguratsiyasi hali ulanmagan.
 Ushbu tashqi sozlama uchun boshqaruv kirishi kerak. Jonli konfiguratsiya va foydalanuvchilar o'zgartirilmagan.
+# Continuous escalators and navigation — 2026-12-12
+
+Passenger transport and moving steps share metre-based geometry and a 0.65 m/s belt speed. Boarding preserves lateral position and starts on a flat landing; standing riders move automatically and walking along the belt adds speed. The continuous height curve includes both landings. Real floor openings, side guards and wider bypass walkways keep the shaft closed to pedestrians. Both floors render during travel even in low quality. The ride camera shortens its boom to avoid the escalator underside.
+
+Removed the floor-selector rail, search floor-jump buttons and Q/E floor shortcuts. Search still previews stores/products on other floors, but 3D store entry requires being on that floor; it no longer teleports through floors. Current-floor labels remain as wayfinding.
+
+Validation: `node tests/escalators.cjs` checks all four floor links in both directions, continuous coordinates, standing speed, legal boarding, safe exits, shaft collisions and bypass routes. `tests/escalator-browser.cjs` uses the actual App and transport with a synthetic Presence module, blocks all external requests, and checks desktop WASD plus mobile CDP touch-joystick boarding, standing ascent/descent, floor-control removal and no page errors. Browser test needs Playwright Core and installed Edge; set ORBIT_PLAYWRIGHT_PATH to a local module path if it is not installed in this checkout. Browser fixtures and tests are excluded from Vercel uploads. No live database or financial state changed.
+
 # Visual realism pass — 2026-12-12
 
 Replaced box torsos and footwear with shaped, rounded geometry; added facial, collar, button, belt and joint details while preserving all eight identities and independent walk animation. Added a soft contact footprint, restrained body sway and a narrower 58-degree camera. These remain lightweight procedural/stylized avatars, not scanned photoreal humans.
