@@ -52,3 +52,30 @@ export const cosmetics = [
   { id: 'neon-visor', name: 'Neon visor', description: 'Avatar uchun futuristik ko‘zoynak.', cost: 70, mark: '◈' },
 ] as const
 
+
+// Preview assortment is generated separately from seller-owned products.
+const categoryNames = [
+ ['Kurtka','Ko‘ylak','Jinsi','Futbolka','Palto','Sviter'],
+ ['Serum','Krem','Shampun','Balzam','Atir','Niqob'],
+ ['Sport gilami','Gantel','Sport sumkasi','To‘p','Rezina tasma','Termos'],
+ ['Vaza','Yostiq','Pled','Chiroq','Idishlar','Organayzer'],
+ ['Quloqchin','Soat','Klaviatura','Sichqoncha','Quvvatlagich','Karnay'],
+ ['Qahva','Choy','Kruassan','Latte','Pishiriq','Sharbat'],
+ ['Sirg‘a','Bilaguzuk','Sumka','Hamyon','Uzuk','Marjon'],
+ ['Ryukzak','Chodir','Fonar','Termos','Sayohat yostig‘i','Yomg‘irpo‘sh'],
+ ['Roman','Daftar','Ensiklopediya','Qalam to‘plami','Albom','Kitob belgisi'],
+ ['Konstruktor','Yumshoq o‘yinchoq','Pazl','Mashina','Rasm to‘plami','Stol o‘yini'],
+ ['Mevalar','Asal','Yong‘oq','Quritilgan meva','Choy','Don mahsuloti'],
+ ['Kino chiptasi','Oilaviy seans','O‘yin kartasi','VR seans','Bouling','Festival chiptasi'],
+]
+export function demoAssortment(storeId: string): Product[] {
+  const index=stores.findIndex(store=>store.id===storeId)
+  if(index<0) return []
+  const template=samples['store-'+(index%12+1)]
+  return categoryNames[index%12].flatMap((name,i)=>['Klassik','Premium'].map((variant,j)=>({
+    id:'demo-'+storeId+'-'+i+'-'+j, storeId, name:name+' · '+variant,
+    description:'DEMO — ko‘rgazmali assortiment. Narx va mavjudlik sinov uchun.',
+    imageUrl:'https://images.unsplash.com/'+template[i%template.length][3]+'?auto=format&fit=crop&w=400&q=65',
+    price:template[i%template.length][2]+i*5000+j*15000,currency:'UZS' as const,orderUrl:'',isDemo:true,
+  })))
+}

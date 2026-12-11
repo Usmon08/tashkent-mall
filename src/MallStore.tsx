@@ -48,7 +48,7 @@ type MallContextValue = MallData & {
   clearSyncError: () => void
 }
 
-const STORAGE_KEY = 'orbit-mall-v3'
+const STORAGE_KEY = 'orbit-candidate-guest-v1'
 const initialData: MallData = {
   coins: 120, products: starterProducts.map((product) => ({ ...product, isDemo: true })), storefronts: {}, paymentRequests: [], referralCode: '', checkinStreak: 0, promoSlots: [],
   completedTaskIds: [], visitedStoreIds: [], foundCoinIds: [], claimedStoreIds: [], ownedStoreIds: [],
@@ -61,6 +61,7 @@ function loadData(): MallData {
     const saved = localStorage.getItem(STORAGE_KEY)
     if (!saved) return initialData
     const data = JSON.parse(saved) as Partial<MallData>
+    if (data.userId) return initialData
     return {
       ...initialData, ...data, character: characterByName(data.character)?.name ?? null,
       products: Array.isArray(data.products) ? data.products : initialData.products,
@@ -132,13 +133,11 @@ export function MallProvider({ children }: { children: React.ReactNode }) {
         if (current.error) throw current.error
         let session = current.data.session
         if (!session) {
-          const login = await supabase.auth.signInAnonymously()
-          if (login.error) throw login.error
-          session = login.data.session
+          setData(old => ({ ...old, userId:null, syncMode:'local' }))
+          return
         }
-        if (!session) throw new Error('Supabase sessiyasi yaratilmadi. Anonymous sign-in yoqilganini tekshiring.')
         if (cancelled) return
-        setData(old => ({ ...old, userId: session.user.id, character: characterByName(session.user.user_metadata?.mall_character)?.name ?? null }))
+        setData(() => ({ ...initialData, userId: session.user.id, character: characterByName(session.user.user_metadata?.mall_character)?.name ?? null }))
         await loadRemoteData(session.user.id)
       } catch (error) {
         if (!cancelled) setData((old) => ({ ...old, syncMode: 'offline', syncError: `Supabase ulanmagan: ${message(error)}` }))
@@ -148,7 +147,7 @@ export function MallProvider({ children }: { children: React.ReactNode }) {
     return () => { cancelled = true }
   }, [])
 
-  useEffect(() => { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)) }, [data])
+  useEffect(() => { if (!data.userId && data.syncMode === 'local') localStorage.setItem(STORAGE_KEY, JSON.stringify(data)) }, [data])
 
   const value = useMemo<MallContextValue>(() => ({
     ...data,

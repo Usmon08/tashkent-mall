@@ -1,9 +1,12 @@
+import { rotationFor } from './navigation'
+import { modelLink, orderLink } from './StoreProducts'
+import UserAccess from './UserAccess'
 import { ErrorBoundary } from './ErrorBoundary'
 import type { SceneQuality } from './MallCanvas'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Layers3, MessageCircle, Menu, BadgeCheck, Coins, ExternalLink, MapPin, MoveUpRight, Plus, Search, Share2, ShoppingBag, Sparkles, Store as StoreIcon, Trash2, UserRound, X } from 'lucide-react'
-import { cosmetics, Product, tasks } from './catalog'
+import { demoAssortment, cosmetics, Product, tasks } from './catalog'
 import { MallProvider, useMallStore } from './MallStore'
 import { supabase, telegramChannelUrl } from './lib/supabase'
 import { floorHeight, stores } from './types'
@@ -12,6 +15,7 @@ import { useMallPresence } from './useMallPresence'
 type ModalName = 'store' | 'tasks' | 'admin' | 'cosmetics' | 'profile' | 'search' | 'stats' | null
 const AdminAccess = lazy(() => import('./AdminAccess'))
 const CharacterPicker = lazy(() => import('./CharacterPicker'))
+const ProductViewer = lazy(() => import('./ProductViewer'))
 const MallCanvas = lazy(() => import('./MallCanvas'))
 
 function Modal({ children, onClose, className = '' }: { children: React.ReactNode; onClose: () => void; className?: string }) {
@@ -28,36 +32,38 @@ function Joystick({ onMove }: { onMove: (x: number, y: number) => void }) {
     const x = dx * scale, y = dy * scale
     setKnob({ x, y }); onMove(x / max, -y / max)
   }
-  return <div ref={base} className="joystick" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); update(e) }} onPointerMove={(e) => { if (e.buttons) update(e) }} onPointerUp={() => { setKnob({ x: 0, y: 0 }); onMove(0, 0) }}><div className="joystick-knob" style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }}/></div>
+  return <div ref={base} className="joystick" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); update(e) }} onPointerMove={(e) => { if (e.buttons) update(e) }} onPointerCancel={() => { setKnob({x:0,y:0}); onMove(0,0) }} onPointerUp={() => { setKnob({ x: 0, y: 0 }); onMove(0, 0) }}><div className="joystick-knob" style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }}/></div>
 }
 
-function StoreModal({ storeId, onClose, onManage }: { storeId: string; onClose: () => void; onManage: () => void }) {
+function StoreModal({ storeId, onClose, onManage, onEnter, onInspect }: { storeId: string; onClose: () => void; onManage: () => void; onEnter:()=>void; onInspect:(product:Product)=>void }) {
   const mall = useMallStore(), { products, ownedStoreIds, claimedStoreIds } = mall
   const [contact, setContact] = useState(''), [feedback, setFeedback] = useState(''), [busy, setBusy] = useState(false)
   const store = stores.find((item) => item.id === storeId)
   const storefront = mall.storefronts[storeId]
   const request = mall.paymentRequests.find((item) => item.target_id === storeId && item.status === 'pending')
-  const list = products.filter((product) => product.storeId === storeId)
+  const realProducts = products.filter(product => product.storeId === storeId && !product.isDemo)
+  const list = realProducts.length ? realProducts : demoAssortment(storeId)
   if (!store) return null
   const share = async () => { const url = `${location.origin}${location.pathname}?store=${encodeURIComponent(storeId)}`; const text = `${store.name} — ORBIT Virtual Mall'dagi do‘kon`; if (navigator.share) await navigator.share({ title: store.name, text, url }); else { await navigator.clipboard.writeText(`${text}\n${url}`); setFeedback('Do‘kon havolasi nusxalandi.') } }
   return <Modal onClose={onClose} className="store-modal">
     <div className="modal-kicker"><span className="store-swatch" style={{ background: storefront?.bannerColor ?? store.color }}/>{store.category} · {store.floor}-QAVAT</div>
     <div className="modal-title-row"><div><h2>{store.name}</h2><p>{claimedStoreIds.includes(storeId) ? 'Band qilingan do‘kon' : storefront?.listingStatus === 'rent' ? 'IJARAGA BERILADI' : storefront?.listingStatus === 'unlisted' ? 'Hozir taklif qilinmaydi' : 'SOTILADI · Do‘kon vitrinasidagi mahsulotlar'}</p></div><div className="modal-actions"><button className="soft-button" onClick={() => void share()}><Share2 size={13}/> Ulashish</button>{ownedStoreIds.includes(storeId) && <button className="soft-button" onClick={onManage}>Boshqarish</button>}</div></div>
+    <button className="primary-button enter-store-button" onClick={onEnter}>Do‘kon ichiga 3D kirish</button>
     {storefront?.description && <p className="store-description">{storefront.description}</p>}
     {!claimedStoreIds.includes(storeId) && storefront?.listingStatus !== 'unlisted' && <div className="listing-panel"><b>{storefront?.listingStatus === 'rent' ? 'Ijara taklifi' : 'Joy sotiladi'}</b><span>{storefront?.listingPrice != null ? `${Number(storefront.listingPrice).toLocaleString('uz-UZ')} ${storefront.listingCurrency}` : 'Narx kelishiladi'} · {store.floor}-qavat</span><label>Aloqa uchun Telegram / telefon<input value={contact} onChange={(e) => setContact(e.target.value)} placeholder="@username yoki +998..."/></label><button disabled={busy || !!request || mall.syncMode !== 'online'} className="primary-button" onClick={async () => { setBusy(true); try { await mall.requestPayment('store', storeId, storefront?.listingPrice ?? 80, storefront?.listingPrice != null ? (storefront.listingCurrency ?? 'UZS') : 'COIN', 'manual', contact); setFeedback('So‘rovingiz pending holatida saqlandi. Admin bilan bog‘lanish uchun aloqa ma’lumotingiz yuborildi.') } catch (error) { setFeedback(error instanceof Error ? error.message : 'So‘rov yuborilmadi.') } finally { setBusy(false) } }}>{request ? 'So‘rov pending' : 'Sotib olish / ijaraga so‘rash'}</button>{feedback && <small>{feedback}</small>}</div>}
     {(storefront?.socialLink || storefront?.contactLink) && <div className="store-links">{storefront.socialLink && <a href={storefront.socialLink} target="_blank" rel="noreferrer">Ijtimoiy tarmoq <ExternalLink size={12}/></a>}{storefront.contactLink && <a href={storefront.contactLink} target="_blank" rel="noreferrer">Bog‘lanish <ExternalLink size={12}/></a>}</div>}
-    {list.length ? <div className="product-grid">{list.map((product) => <ProductCard key={product.id} product={product}/>)}</div> : <div className="empty-state"><ShoppingBag size={22}/><b>Hozircha mahsulot yo‘q</b><span>Do‘kon egasi mahsulot qo‘shishi mumkin.</span></div>}
+    {list.length ? <div className="product-grid">{list.map((product) => <ProductCard key={product.id} product={product} onInspect={()=>onInspect(product)}/>)}</div> : <div className="empty-state"><ShoppingBag size={22}/><b>Hozircha mahsulot yo‘q</b><span>Do‘kon egasi mahsulot qo‘shishi mumkin.</span></div>}
   </Modal>
 }
 
-function ProductCard({ product }: { product: Product }) {
+function ProductCard({ product, onInspect }: { product: Product; onInspect?:()=>void }) {
   const mall = useMallStore()
   const [image, setImage] = useState(0)
-  const gallery = [product.imageUrl, ...(product.galleryUrls ?? [])].filter(Boolean)
+  const gallery = [product.imageUrl, ...(product.galleryUrls ?? []).filter(url=>!/\.glb(?:[?#]|$)/i.test(url))].filter(Boolean)
   const discount = product.discountPercent ?? 0, discounted = Math.round(product.price * (100 - discount) / 100)
-  const href = product.orderUrl || `https://t.me/share/url?url=${encodeURIComponent(location.origin)}&text=${encodeURIComponent(`${product.name} — ${discounted.toLocaleString('uz-UZ')} ${product.currency}. Buyurtma bermoqchiman.`)}`
+  const href = orderLink(product)
   return <article className="product-card"><div className="product-image"><img src={gallery[image] || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=800&q=80'} alt={product.name} loading="lazy"/>{discount > 0 && <span className="discount-tag">-{discount}%</span>}<span>{product.currency === 'COIN' ? 'COIN' : 'SO‘M'}</span>{gallery.length > 1 && <button className="gallery-next" onClick={() => setImage((image + 1) % gallery.length)} aria-label="Keyingi rasm">›</button>}</div>
-    <div className="product-info"><h3>{product.name}</h3><p>{product.description}</p><strong>{discount > 0 && <del>{product.price.toLocaleString('uz-UZ')}</del>} {discounted.toLocaleString('uz-UZ')} {product.currency === 'COIN' ? 'COIN' : 'so‘m'}</strong><a className="primary-button order-button" href={href} target="_blank" rel="noreferrer" onClick={() => { void mall.trackEvent(product.storeId, 'product_click', product.id); void mall.trackEvent(product.storeId, 'order_click', product.id) }}>Buyurtma berish <ExternalLink size={14}/></a></div>
+    <div className="product-info"><h3>{product.name}</h3><p>{product.description}</p><strong>{discount > 0 && <del>{product.price.toLocaleString('uz-UZ')}</del>} {discounted.toLocaleString('uz-UZ')} {product.currency === 'COIN' ? 'COIN' : 'so‘m'}</strong>{onInspect && <button className="soft-button" onClick={onInspect}>3D ko‘rish</button>}{!href ? <span className="demo-note">{product.isDemo?'DEMO · Buyurtma qabul qilinmaydi':'Sotuvchi buyurtma havolasini hali kiritmagan'}</span> : <a className="primary-button order-button" href={href} target="_blank" rel="noreferrer" onClick={() => { void mall.trackEvent(product.storeId, 'product_click', product.id); void mall.trackEvent(product.storeId, 'order_click', product.id) }}>Buyurtma berish <ExternalLink size={14}/></a>}</div>
   </article>
 }
 
@@ -133,16 +139,17 @@ function AdminModal({ onClose, initialStoreId }: { onClose: () => void; initialS
   const [storeId, setStoreId] = useState(initialStoreId && mall.ownedStoreIds.includes(initialStoreId) ? initialStoreId : owned[0]?.id ?? '')
   const [editing, setEditing] = useState<Product | null>(null)
   const [name, setName] = useState(''), [description, setDescription] = useState(''), [price, setPrice] = useState(''), [currency, setCurrency] = useState<'UZS'|'COIN'>('UZS'), [imageUrl, setImageUrl] = useState(''), [orderUrl, setOrderUrl] = useState('')
+  const [modelUrl,setModelUrl]=useState('')
   const [galleryUrls, setGalleryUrls] = useState(''), [discount, setDiscount] = useState('0'), [storeDescription, setStoreDescription] = useState(''), [bannerColor, setBannerColor] = useState('#70d8c5'), [socialLink, setSocialLink] = useState(''), [contactLink, setContactLink] = useState(''), [listingStatus, setListingStatus] = useState<'sale'|'rent'|'unlisted'>('unlisted'), [listingPrice, setListingPrice] = useState(''), [listingCurrency, setListingCurrency] = useState<'UZS'|'COIN'>('UZS'), [storeSaved, setStoreSaved] = useState('')
   const [promoFeedback, setPromoFeedback] = useState('')
   useEffect(() => { const item = mall.storefronts[storeId]; if (!item) return; setStoreDescription(item.description); setBannerColor(item.bannerColor); setSocialLink(item.socialLink); setContactLink(item.contactLink); setListingStatus(item.listingStatus); setListingPrice(item.listingPrice ? String(item.listingPrice) : ''); setListingCurrency(item.listingCurrency) }, [storeId, mall.storefronts])
   const ownedProducts = mall.products.filter((product) => product.storeId === storeId && !product.isDemo)
   const available = stores.filter((store) => !mall.claimedStoreIds.includes(store.id))
-  const reset = () => { setEditing(null); setName(''); setDescription(''); setPrice(''); setCurrency('UZS'); setImageUrl(''); setOrderUrl(''); setGalleryUrls(''); setDiscount('0') }
-  const edit = (product: Product) => { setEditing(product); setName(product.name); setDescription(product.description); setPrice(String(product.price)); setCurrency(product.currency); setImageUrl(product.imageUrl); setOrderUrl(product.orderUrl); setGalleryUrls((product.galleryUrls ?? []).join(', ')); setDiscount(String(product.discountPercent ?? 0)) }
+  const reset = () => { setEditing(null); setName(''); setDescription(''); setPrice(''); setCurrency('UZS'); setImageUrl(''); setOrderUrl(''); setGalleryUrls(''); setModelUrl(''); setDiscount('0') }
+  const edit = (product: Product) => { setEditing(product); setName(product.name); setDescription(product.description); setPrice(String(product.price)); setCurrency(product.currency); setImageUrl(product.imageUrl); setOrderUrl(product.orderUrl); setModelUrl(modelLink(product)??''); setGalleryUrls((product.galleryUrls ?? []).filter(url=>url!==modelLink(product)).join(', ')); setDiscount(String(product.discountPercent ?? 0)) }
   const submit = (event: FormEvent) => {
     event.preventDefault(); if (!name.trim() || !storeId || !Number(price)) return
-    void mall.saveProduct({ id: editing?.id ?? crypto.randomUUID(), storeId, name: name.trim(), description: description.trim(), price: Number(price), currency, imageUrl: imageUrl.trim(), orderUrl: orderUrl.trim(), galleryUrls: galleryUrls.split(',').map((url) => url.trim()).filter(Boolean).slice(0, 5), discountPercent: Math.min(90, Math.max(0, Number(discount) || 0)) }).then(reset).catch(() => undefined)
+    void mall.saveProduct({ id: editing?.id ?? crypto.randomUUID(), storeId, name: name.trim(), description: description.trim(), price: Number(price), currency, imageUrl: imageUrl.trim(), orderUrl: orderUrl.trim(), galleryUrls: [...galleryUrls.split(',').map((url) => url.trim()).filter(Boolean).slice(0, modelUrl.trim()?4:5), ...(modelUrl.trim()?[modelUrl.trim()]:[])], discountPercent: Math.min(90, Math.max(0, Number(discount) || 0)) }).then(reset).catch(() => undefined)
   }
   const claim = async (id: string) => { if (await mall.claimStore(id)) setStoreId(id) }
   return <Modal onClose={onClose} className="admin-modal"><div className="modal-kicker"><StoreIcon size={15}/> DO‘KON EGASI</div><h2>Do‘kon boshqaruvi</h2>
@@ -161,6 +168,7 @@ function AdminModal({ onClose, initialStoreId }: { onClose: () => void; initialS
         <form className="product-form" onSubmit={submit}><div className="form-title"><b>{editing ? 'Mahsulotni tahrirlash' : 'Yangi mahsulot'}</b>{editing && <button type="button" className="text-button" onClick={reset}>Bekor qilish</button>}</div>
           <label>Nomi<input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Masalan: Classic sneakers"/></label><label>Tavsifi<textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Qisqa mahsulot tavsifi" rows={2}/></label>
           <div className="form-inline"><label>Narxi<input required type="number" min="1" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="250000"/></label><label>Valyuta<select value={currency} onChange={(e) => setCurrency(e.target.value as 'UZS'|'COIN')}><option value="UZS">So‘m</option><option value="COIN">Coin</option></select></label></div>
+          <label>Mahsulot 3D modeli (.glb URL)<input type="url" value={modelUrl} onChange={event=>setModelUrl(event.target.value)} placeholder="https://.../product.glb"/></label>
           <label>Asosiy rasm URL<input value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://..."/></label><label>Qo‘shimcha rasmlar URL (vergul bilan)<input value={galleryUrls} onChange={(e) => setGalleryUrls(e.target.value)} placeholder="https://..., https://..."/></label><div className="form-inline"><label>Aksiya %<input type="number" min="0" max="90" value={discount} onChange={(e) => setDiscount(e.target.value)}/></label><label>Buyurtma havolasi<input value={orderUrl} onChange={(e) => setOrderUrl(e.target.value)} placeholder="Telegram yoki sayt URL"/></label></div>
           <button className="primary-button form-submit" type="submit"><Plus size={15}/>{editing ? 'Saqlash' : 'Mahsulot qo‘shish'}</button>
         </form>
@@ -172,6 +180,11 @@ function AdminModal({ onClose, initialStoreId }: { onClose: () => void; initialS
 
 function MallExperience() {
   const mall = useMallStore()
+  const [pitch,setPitch]=useState(0)
+  const [firstPerson,setFirstPerson]=useState(false)
+  const [entry,setEntry]=useState<{id:string;exit:boolean;key:number}|null>(null)
+  const [inspected,setInspected]=useState<Product|null>(null)
+  const dragY=useRef<number|null>(null)
   const [move, setMove] = useState({ x: 0, y: 0 }), [yaw, setYaw] = useState(-.34), [floor, setFloor] = useState(0)
   const [quality, setQuality] = useState<SceneQuality>(() => {
     const saved = localStorage.getItem('orbit.scene-quality')
@@ -193,6 +206,18 @@ function MallExperience() {
   const { players, publishPosition, connected: realtimeConnected, messages, reactions, sendChat, sendReaction } = useMallPresence(floor, mall.userId, mall.username, mall.character, !!mall.character && mall.syncMode === 'online', mall.ownedStoreIds.length > 0, mall.ownedCosmeticIds.includes('gold-badge'))
   const [mineOnly, setMineOnly] = useState(false)
   const floorStores = stores.filter((store) => store.floor === floor + 1 && (!mineOnly || mall.ownedStoreIds.includes(store.id)))
+  const enterStore=(id:string,exit=false)=>{
+    const store=stores.find(item=>item.id===id)
+    if(!store) return
+    setFloor(store.floor-1)
+    setYaw(rotationFor(store))
+    setPitch(0)
+    setSelected(id)
+    setEntry({id,exit,key:Date.now()})
+    setModal(null)
+    setInspected(null)
+    setMove({x:0,y:0})
+  }
   const openStore = (id: string) => { setSelected(id); void mall.visitStore(id); void mall.trackEvent(id, 'store_visit'); setModal('store') }
   useEffect(() => {
     const onOnline = () => setNetworkOnline(true), onOffline = () => setNetworkOnline(false)
@@ -219,23 +244,31 @@ function MallExperience() {
   }, [modal, selected, mall.products])
   useEffect(() => {
     const held: Record<string, boolean> = {}
-    const down = (event: KeyboardEvent) => { if ((event.target as HTMLElement)?.closest('input, textarea, select, [role=dialog]')) return; held[event.code] = true; (window as any).__mallKeys = held; if (event.code === 'KeyE') setFloor((v) => (v + 1) % 5); if (event.code === 'KeyQ') setFloor((v) => (v + 4) % 5) }
+    const down = (event: KeyboardEvent) => { if (modal || inspected) return; if ((event.target as HTMLElement)?.closest('input, textarea, select, [role=dialog]')) return; held[event.code] = true; (window as any).__mallKeys = held; if (event.code === 'KeyE') setFloor((v) => (v + 1) % 5); if (event.code === 'KeyQ') setFloor((v) => (v + 4) % 5) }
+    const clear = () => { for (const key of Object.keys(held)) held[key]=false; setMove({x:0,y:0}) }
+    window.addEventListener('blur',clear)
+    clear()
     const up = (event: KeyboardEvent) => { held[event.code] = false }
     window.addEventListener('keydown', down); window.addEventListener('keyup', up)
-    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up) }
-  }, [])
+    return () => { clear(); window.removeEventListener('blur',clear); window.removeEventListener('keydown', down); window.removeEventListener('keyup', up) }
+  }, [modal,inspected])
   return <main className="app-shell" onPointerDown={e => {
-    if (e.target instanceof HTMLCanvasElement) {
+    if (e.target instanceof HTMLCanvasElement && !e.target.closest('.modal-backdrop')) {
+      dragY.current = e.clientY
       dragX.current = e.clientX
       e.target.setPointerCapture(e.pointerId)
     }
   }} onPointerMove={e => {
     if (dragX.current === null) return
+    const vertical=e.clientY-(dragY.current??e.clientY)
+    dragY.current=e.clientY
+    setPitch(value=>Math.max(-.65,Math.min(.65,value-vertical*.004)))
     const delta = e.clientX - dragX.current
     dragX.current = e.clientX
     setYaw(value => value - delta * .005)
   }} onPointerUp={() => { dragX.current = null }} onPointerCancel={() => { dragX.current = null }}>
-    {!catalogOnly && <ErrorBoundary key={quality} fallback={<div className="scene-loading" role="status">3D ochilmadi. Pastdagi katalog orqali do‘konlarni ko‘ring.</div>}><Suspense fallback={<div className="scene-loading"><span className="brand-mark">O</span><b>3D mall yuklanmoqda</b></div>}><MallCanvas quality={quality} character={mall.character} selectedStore={selected} onSelectStore={openStore} collectedCoinIds={mall.foundCoinIds} onCollectCoin={(id) => void mall.collectCoin(id)} input={move} yaw={yaw} floor={floor} onNearStore={openStore} onPosition={publishPosition} players={players} storefronts={mall.storefronts} products={mall.products} promoSlots={mall.promoSlots} reactions={reactions}/></Suspense></ErrorBoundary>}
+    {!catalogOnly && <ErrorBoundary key={quality} fallback={<div className="scene-loading" role="status">3D ochilmadi. Pastdagi katalog orqali do‘konlarni ko‘ring.</div>}><Suspense fallback={<div className="scene-loading"><span className="brand-mark">O</span><b>3D mall yuklanmoqda</b></div>}><MallCanvas pitch={pitch} firstPerson={firstPerson} entry={entry} onProduct={setInspected} onFloor={setFloor} quality={quality} character={mall.character} selectedStore={selected} onSelectStore={openStore} collectedCoinIds={mall.foundCoinIds} onCollectCoin={(id) => void mall.collectCoin(id)} input={modal || inspected ? {x:0,y:0} : move} yaw={yaw} floor={floor} onNearStore={setSelected} onPosition={publishPosition} players={players} storefronts={mall.storefronts} products={mall.products} promoSlots={mall.promoSlots} reactions={reactions}/></Suspense></ErrorBoundary>}
+    <div className="camera-actions"><button onClick={()=>setFirstPerson(value=>!value)}>{firstPerson?'Orqadan ko‘rinish':'Birinchi shaxs'}</button>{selected&&<button onClick={()=>enterStore(selected,true)}>Do‘kondan chiqish</button>}</div>
     <header className="topbar"><a className="brand" href="#top"><span className="brand-mark">O</span><span>ORBIT<small>VIRTUAL MALL</small></span></a><div className="location-pill"><span className="live-dot"/><MapPin size={15}/> Toshkent, O‘zbekiston</div>
       <button className="search-trigger" aria-label="Do‘kon qidirish" onClick={() => setModal('search')}><Search size={15}/> <span>Do‘kon qidirish</span></button><div className={`sync-pill sync-${mall.syncMode}`}><i/>{mall.syncMode === 'online' ? realtimeConnected ? `JONLI ${players.length + 1}` : 'CLOUD' : mall.syncMode === 'connecting' ? 'ULANMOQDA' : mall.syncMode === 'offline' ? 'OFFLINE' : 'LOCAL'}</div>
       <button className="profile-chip" onClick={() => setModal('profile')}><UserRound size={14}/>{window.Telegram?.WebApp?.initDataUnsafe?.user?.first_name || mall.username}</button><button className="wallet" onClick={() => setModal('tasks')}><Coins size={17}/><b>{mall.coins}</b><span>COIN</span><span className="wallet-add">+</span></button>
@@ -265,7 +298,8 @@ function MallExperience() {
     {mall.syncError && <button className="sync-error" onClick={mall.clearSyncError}>{mall.syncError}<X size={14}/></button>}
     {adminAccess && <Suspense fallback={null}><AdminAccess onClose={() => setAdminAccess(false)}/></Suspense>}
     {showRules && <Modal onClose={() => setShowRules(false)}><h2>Savdo qoidalari</h2><p>Mahsulot narxi, tavsifi va buyurtma havolasini do‘kon egasi joylaydi. Buyurtma berishdan oldin yetkazish va qaytarish shartlarini sotuvchi bilan aniqlashtiring.</p><h3>Do‘kon egalari uchun</h3><p>Haqiqiy mahsulot ma’lumotlarini kiriting va foydalanish huquqingiz bo‘lgan rasmlarni joylang.</p></Modal>}
-    {modal === 'store'  && selected && <StoreModal storeId={selected} onClose={() => setModal(null)} onManage={() => setModal('admin')}/>}{modal === 'search' && <SearchModal onClose={() => setModal(null)} onOpenStore={openStore} floor={floor} setFloor={setFloor}/>}
+    {inspected && <Modal className="product-detail-modal" onClose={()=>setInspected(null)}><h2>{inspected.name}</h2><Suspense fallback={<p>3D yuklanmoqda…</p>}><ProductViewer product={inspected} category={stores.find(store=>store.id===inspected.storeId)?.category??'Uy uchun'}/></Suspense><p className="viewer-instruction">Barmoq yoki sichqoncha bilan aylantiring, masshtabni o‘zgartiring.</p><ProductCard product={inspected}/></Modal>}
+    {modal === 'store'   && selected && <StoreModal onEnter={()=>enterStore(selected)} onInspect={product=>{setModal(null);setInspected(product)}} storeId={selected} onClose={() => setModal(null)} onManage={() => setModal('admin')}/>}{modal === 'search' && <SearchModal onClose={() => setModal(null)} onOpenStore={openStore} floor={floor} setFloor={setFloor}/>}
     {modal === 'tasks' && <TasksModal onClose={() => setModal(null)}/>}{modal === 'cosmetics' && <CosmeticsModal onClose={() => setModal(null)}/>}{modal === 'profile' && <ProfileModal onClose={() => setModal(null)}/>}{modal === 'admin' && <AdminModal onClose={() => setModal(null)} initialStoreId={selected}/>}{modal === 'stats' && statsStoreId && <StatsModal storeId={statsStoreId} onClose={() => setModal('admin')}/>}
   </main>
 }
@@ -278,4 +312,42 @@ function MallEntry() {
   return <MallExperience/>
 }
 
-export default function App() { return <MallProvider><MallEntry/></MallProvider> }
+export default function App() {
+  const [identity,setIdentity]=useState<string | null>(null)
+  const [email,setEmail]=useState('')
+  const [ready,setReady]=useState(!supabase)
+  const [accessOpen,setAccessOpen]=useState(false)
+  const [error,setError]=useState('')
+  const [leaving,setLeaving]=useState(false)
+  useEffect(()=>{
+    if(!supabase) return
+    let disposed=false
+    let received=false
+    const accept=(session: {user:{id:string;email?:string;is_anonymous?:boolean}} | null)=>{
+      if(disposed) return
+      setIdentity(session?.user.id ?? null)
+      setEmail(session && !session.user.is_anonymous ? session.user.email ?? 'Foydalanuvchi' : '')
+      setReady(true)
+      setAccessOpen(false)
+    }
+    const {data}=supabase.auth.onAuthStateChange((_event,session)=>{received=true;accept(session)})
+    void supabase.auth.getSession().then(result=>{if(!received) accept(result.data.session)})
+    return ()=>{disposed=true;data.subscription.unsubscribe()}
+  },[])
+  return <>
+    <div className="user-session-actions">
+      {email ? <><span>{email}</span><button disabled={leaving} onClick={async()=>{
+        if(!supabase || leaving) return
+        setLeaving(true)
+        setError('')
+        const result=await supabase.auth.signOut({scope:'local'})
+        if(result.error) setError('Chiqish amalga oshmadi. Qayta urining.')
+        setLeaving(false)
+      }}>{leaving?'Chiqilmoqda…':'Chiqish'}</button></> :
+      <button onClick={()=>setAccessOpen(true)}>Kirish</button>}
+      {error && <span role="alert">{error}</span>}
+    </div>
+    {ready ? <MallProvider key={identity ?? 'guest'}><MallEntry/></MallProvider> : <main className="character-entry" role="status">Sessiya tekshirilmoqda…</main>}
+    {accessOpen && <UserAccess onClose={()=>setAccessOpen(false)}/>}
+  </>
+}

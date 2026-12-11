@@ -113,3 +113,21 @@
 
 .orbit-quality {display:flex;align-items:center;gap:8px;margin-bottom:5px;color:#504535;font-size:13px}
 .orbit-quality select {min-height:36px;background:#f1ebe0;color:#30281b;border:1px solid #a38e70;border-radius:5px;padding:0 8px}
+
+.user-session-actions {position:fixed;right:12px;top:70px;z-index:19;display:flex;align-items:center;gap:8px;background:#292a26;color:#fff8ef;border-radius:6px;padding:4px 8px;font-size:12px;max-width:90vw}
+.user-session-actions button {min-height:44px;border:1px solid #ab936e;background:#383229;padding:0 12px;border-radius:5px;cursor:pointer}
+.user-session-actions span {max-width:170px;overflow:hidden;text-overflow:ellipsis}
+.social-controls {margin-top:58px}
+
+.camera-actions {position:absolute;left:100px;top:82px;display:flex;flex-wrap:wrap;gap:8px;z-index:9;max-width:55vw}
+.camera-actions button {min-height:44px;border:1px solid #ac9673;background:#302e28;color:#fff4e0;padding:8px 12px;border-radius:6px;font:12px "Segoe UI";cursor:pointer}
+.product-viewer {height:300px;position:relative;background:#e7dcc8;border-radius:8px;overflow:hidden}
+.product-viewer>span {position:absolute;left:12px;bottom:10px;color:#383126;background:#fff8edda;padding:5px 9px;font-size:12px;pointer-events:none}
+.product-detail-modal .product-card {display:grid;grid-template-columns:120px 1fr;margin-top:16px}
+.product-detail-modal .product-image {min-height:140px;height:100%}
+.product-detail-modal .product-info {padding:12px}
+.viewer-instruction {font-size:12px;color:#d8c9ae}
+.enter-store-button {margin:8px 0 16px}
+@media(max-width:600px){.camera-actions {left:76px;top:124px;max-width:calc(100vw - 90px)}.product-viewer {height:240px}.product-detail-modal .product-card{grid-template-columns:90px 1fr}}
+
+@media(max-width:600px){.app-shell .social-controls{top:190px;margin-top:0}.camera-actions{top:120px;max-width:calc(100vw - 90px)}.camera-actions button{padding:6px 9px;font-size:11px}}

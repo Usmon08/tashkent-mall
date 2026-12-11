@@ -1,0 +1,113 @@
+# ORBIT mahalliy reliz nomzodi
+
+Asos — orbit-release ishchi fayllari, GitHub main aa048b5c2c6b450165611b743b3e7d41075ce46f.
+Tekshirishda kuzatilgan diff untracked fayllarni hisobga olmay o'chirilgan deb ko'rsatgan.
+Ushbu fayllar nusxaga ham olindi. Avvalgi checkout o'zgarishlari saqlangan.
+
+## Ishga tushirish
+
+Workspace ildizida PowerShell orqali
+
+    .\node_modules\.bin\vite.cmd orbit-candidate --host 127.0.0.1 --port 4192
+
+Build
+
+    npm.cmd run build --prefix orbit-candidate
+
+Bu nusxa Supabase klientini yaratmaydi. Mahalliy katalog va profil keshidan foydalanadi.
+Ishchi nusxaga .env yoki provider maxfiy kalitlari ko'chirilmagan.
+Production yoki GitHub main yangilanmagan.
+
+## O'zgarishlar
+
+- 60 do'konda markaziy ochiq eshik, yon/back devorlar, vitrina va uchta javon.
+- Radiusli avatar to'qnashuvi, kichik qadamli harakat, devor bo'ylab sirpanish.
+- Tezlashish, yumshoq burilish, oyoq/qo'l va gavda yurish animatsiyasi.
+- Kamera devorga yaqinlashganda masofasini qisqartiradi.
+- Eskalator yo'laklari markaziy ko'prikda, ko'tarilish va tushish zonalari bor.
+- Haqiqiy mahsuloti yo'q do'konlarda kategoriyaga mos 12 demo mahsulot.
+- Haqiqiy katalog ustuvor va demo buyurtmalarida tashqi buyurtma tugmasi yo'q.
+
+## O'tgan tekshiruvlar
+
+- TypeScript va Vite production build.
+- 60 do'kon uchun kirish, ichki yo'lak, chiqish, javon, devor va vitrina nuqtalari.
+- Desktop 1280x800 va mobil 390x844 brauzer ko'rinishi.
+- Besh qavat katalogi, 12 demo kartochka, demo buyurtma havolasi yopilgan.
+- Brauzerda klaviatura va joystik hodisalari, pageerror kuzatilmagan.
+- Klaviatura bilan eskalator orqali 1-qavatdan 2-qavatga o'tish va qaytib 1-qavatga tushish.
+
+## Qolgan tekshiruvlar
+
+Haqiqiy mobil GPU/FPS sinovi o'tkazilmagan. 60 FPS kafolatlanmaydi.
+Har bir do'konni brauzerda qo'lda aylanib chiqish o'tkazilmagan, 60 do'kon geometriyasi avtomatik hisob-kitobda tekshirildi.
+Jonli katalog, multiplayer, RPC va to'lov integratsiyalari bu offline nusxada sinovdan o'tkazilmagan.
+Bu ommaga ochishdan oldingi cheklovlar hisoblanadi.
+
+## Oddiy foydalanuvchi kirishi
+
+Ko'rinadigan Kirish tugmasi avatar tanlash ekranida va mall ichida mavjud.
+Email/parol Supabase signInWithPassword orqali yuboriladi. User va Super-Admin alohida klient va storageKey ishlatadi.
+Auth identity almashganda MallProvider qayta yaratiladi. Masofaviy sessiya guest keshiga yozilmaydi.
+Candidate guest keshi alohida orbit-candidate-guest-v1 kalitida saqlanadi.
+Default candidate Supabase ulanishini yoqmaydi. Faqat alohida test loyiha uchun VITE_ENABLE_TEST_AUTH=true,
+VITE_SUPABASE_URL va VITE_SUPABASE_ANON_KEY bilan klient yaratiladi. Ushbu relizda ular sozlanmagan.
+dist-auth-test katalogi soxta tarmoq javoblari uchun yig'ilgan alohida test buildidir. Foydalanuvchi sinovi uchun dist ishlatiladi.
+
+Tekshirildi — sozlanmagan holat, forma, muvaffaqiyatsiz kirish xabari, test sessiyasi,
+reload'da saqlanishi va logout'dan keyin guest ekraniga qaytish.
+Parol localStorage'da yo'qligi tekshirildi.
+Jonli Supabase email provayderi, jonli profil va Coin/egalik ma'lumotlari sinovdan o'tkazilmagan.
+
+## Mebella boshqaruv DEMO
+
+Mahalliy dev URL — http://127.0.0.1:4192/mebella-demo
+Oddiy mall — http://127.0.0.1:4192/
+DEMO mustaqil manzil orqali ochiladi. Rol sinovi haqiqiy akkauntga huquq bermaydi.
+60 slot, oylik/yillik hisob, ijara muddati ogohlantirishi, VIP/tarif,
+vitrina ko'rinishi, transfer tasdig'i va imtiyozlar sintetik holatda ishlaydi.
+KYC faqat uydirma metama'lumotlardan iborat. Hujjatlar, haqiqiy reyting va hisoblar yuklanmaydi.
+Mahsulot/media/3D/kategoriya/banner/aksiya/sharh moderatsiyasi faqat sintetik navbat.
+Savat-do'kon buyurtmalari, nizo/refund/payout ko'rib chiqish navbati va tranzaksiya auditidagi
+tasdiqlar moliyaviy simulyatsiyadir. Haqiqiy operatsiya mavjud emas.
+Analitika raqamlari fixture. Kampaniya va maintenance faqat demo sahifa xotirasida o'zgaradi.
+Audit kim, qachon, qaysi obyekt, amal va ruxsat natijasini ko'rsatadi.
+Sahifa yangilanganda holat tozalanadi.
+
+Permission tekshiruvi barcha 36 rol/bo'lim kombinatsiyasida o'tdi.
+Kabisa yili, 31-yanvar va 29-fevraldan yil qo'shish, bugun tugash/kechikish tekshirildi.
+Desktop/mobil brauzerda 60 slot, transfer checkbox, KYC, moderatsiya va rad etish auditini tekshirish skripti bor.
+Dastlabki brauzer sinovi umumiy HTML'dagi Telegram SDK so'rovini topdi.
+DEMO uchun o'z HTML kirishi qo'shildi; u App/Auth/Billing klientlarini import qilmaydi.
+Production build DEMO importini DEV sharti bilan chiqarib tashlaydi.
+
+Build o'tdi. dist ichida DEMO audit va moderatsiya modulining markerlari topilmadi.
+
+Yakuniy brauzer testi 1280 va 390 px da o'tdi. 60 slot, transfer tasdig'i, KYC, katalog, rol rad etishi, audit va tashqi so'rovlar soni 0 tekshirildi.
+
+## Yurish / kamera / mahsulotlar yangilanishi
+
+Avatar son, tizza va yelka bo'g'imlarida yuradi. Qo'l/oyoq qismlari birga harakatlanadi.
+Animatsiya bosilgan tugma tezligiga emas, to'qnashuvdan keyingi haqiqiy bosib o'tilgan masofaga bog'langan.
+Kamera yaw yo'nalishi tuzatildi, balandlikni surish va birinchi shaxs/orqadan ko'rinish tugmalari qo'shildi.
+Xona ichida kamera masofasi va devordan saqlanish tekshiruvi mavjud.
+Katalogdagi 3D kirish va chiqish tugmalari mavjud; eshikdan jismonan yurish ham ishlaydi.
+Javondagi 9 tagacha mahsulot faqat foydalanuvchi do'kon ichida bo'lganda yuklanadi.
+Mahsulot nomi, rasm va kategoriya bo'yicha namuna 3D shakllar ko'rsatiladi.
+Modeli yo'q mahsulot shakli namuna deb belgilanadi; real mahsulotning aniq 3D nusxasi deb ko'rsatilmaydi.
+Sotuvchi GLB URLni mavjud gallery_urls ichida saqlashi mumkin. Ko'rish oynasi ushbu modelni alohida yuklaydi.
+Jonli sxema o'zgartirilmagan. GLB CORS va mavjudlik talablari sotuvchi hostingiga bog'liq.
+Haqiqiy mahsulot kartasida faqat HTTP/HTTPS buyurtma URL bo'lsa havola faol.
+Demo, bo'sh yoki xavfli URL holatida xarid havolasi ko'rsatilmaydi.
+Tashqi buyurtma havolasi sotuvchiga o'tishni ta'minlaydi. To'lov, ombor va yetkazishning avtomatik tizimi ulanmagan.
+Default candidate offline ishlaydi. Jonli sotuvchi kataloglari va haqiqiy buyurtma yuborilishi bu relizda tekshirilmaydi.
+
+Build va 60 eshik/to'siq geometriya sinovi o'tdi.
+1280/390 brauzerda mahsulot 3D oynasi, demo buyurtma cheklovi, kirish, yurish hodisalari,
+ikki kamera rejimi va chiqish tekshirildi.
+
+Yakuniy 1280 va 390 px tekshiruvida javondagi 3D shaklni bevosita bosib mahsulot ko'rish
+oynasini ochish ham o'tdi. Sintetik sotuvchi yozuvi bilan GLB yuklanishi va HTTP/HTTPS
+buyurtma havolasi tekshirildi. Tashqi buyurtma yuborilmadi. Jonli savdo sinovdan o'tkazilmadi.
+Remote avatarlar uchun ham shu bo'g'imli animatsiya va burilish kodi qo'llandi,
+lekin jonli multiplayer ulanishi ushbu offline candidate'da tekshirilmagan.

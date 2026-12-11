@@ -1,4 +1,6 @@
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
+import type { MutableRefObject } from 'react'
 import * as THREE from 'three'
 import { characterByName, characters, type Character } from './characters'
 
@@ -19,10 +21,22 @@ function build(d: Character) {
   const shoe = std(d.shoe), dark = std(0x1b1b1b);
 
 
-  // shoes and legs
-  for (const x of [-0.11, 0.11]) {
-    add(new THREE.BoxGeometry(0.2, 0.1, 0.32), shoe, x, 0.05, 0.03);
-    add(new THREE.CylinderGeometry(0.075, 0.07, 0.8, 16), d.dress ? skin : bot, x, 0.5, 0);
+  // Hip and knee pivots keep each foot attached to its leg.
+  for (const side of [-1,1]) {
+    const hip = new THREE.Group()
+    hip.name = side < 0 ? 'leftHip' : 'rightHip'
+    hip.position.set(side*.11,.94,0)
+    g.add(hip)
+    const thigh=add(new THREE.CylinderGeometry(.075,.07,.4,12),d.dress?skin:bot,0,-.2,0)
+    hip.add(thigh)
+    const knee=new THREE.Group()
+    knee.name=side<0?'leftKnee':'rightKnee'
+    knee.position.y=-.4
+    hip.add(knee)
+    const shin=add(new THREE.CylinderGeometry(.07,.065,.4,12),d.dress?skin:bot,0,-.2,0)
+    knee.add(shin)
+    const foot=add(new THREE.BoxGeometry(.18,.1,.3),shoe,0,-.45,.055)
+    knee.add(foot)
   }
 
   // hips or dress
@@ -42,12 +56,21 @@ function build(d: Character) {
   add(new THREE.SphereGeometry(0.017, 8, 8), dark, 0.05, 1.8, 0.115);
   add(new THREE.BoxGeometry(0.06, 0.012, 0.01), dark, 0, 1.745, 0.125);
 
-  // arms, sleeves, hands
-  const ax = d.dress ? 0.26 : 0.3;
-  for (const x of [-ax, ax]) {
-    add(new THREE.CylinderGeometry(0.06, 0.055, 0.55, 16), skin, x, 1.19, 0);
-    add(new THREE.CylinderGeometry(0.072, 0.072, d.sleeve, 16), top, x, 1.47 - d.sleeve/2, 0);
-    add(new THREE.SphereGeometry(0.07, 16, 12), skin, x, 0.88, 0);
+  for(const side of [-1,1]) {
+    const shoulder=new THREE.Group()
+    shoulder.name=side<0?'leftShoulder':'rightShoulder'
+    shoulder.position.set(side*(d.dress ? .25 : .29),1.57,0)
+    g.add(shoulder)
+    const upper=add(new THREE.CylinderGeometry(.065,.06,.3,12),top,0,-.15,0)
+    shoulder.add(upper)
+    const elbow=new THREE.Group()
+    elbow.position.y=-.3
+    elbow.rotation.x=-.12
+    shoulder.add(elbow)
+    const lower=add(new THREE.CylinderGeometry(.055,.045,.26,12),d.sleeve>.35?top:skin,0,-.13,0)
+    elbow.add(lower)
+    const hand=add(new THREE.SphereGeometry(.055,12,10),skin,0,-.28,0)
+    elbow.add(hand)
   }
 
   // hair
@@ -90,7 +113,8 @@ function build(d: Character) {
   return g
 }
 
-export function CharacterModel({ name }: { name?: string | null }) {
+export type WalkMotion = { speed:number; distance:number }
+export function CharacterModel({ name, motion }: { name?: string | null; motion?: MutableRefObject<WalkMotion> }) {
   const model = useMemo(() => {
     const character = characterByName(name) ?? characters[0]
     let template = templates.get(character.name)
@@ -100,5 +124,24 @@ export function CharacterModel({ name }: { name?: string | null }) {
     }
     return template.clone()
   }, [name])
+  const joints=useMemo(()=>({
+    leftHip:model.getObjectByName('leftHip')!,rightHip:model.getObjectByName('rightHip')!,
+    leftKnee:model.getObjectByName('leftKnee')!,rightKnee:model.getObjectByName('rightKnee')!,
+    leftShoulder:model.getObjectByName('leftShoulder')!,rightShoulder:model.getObjectByName('rightShoulder')!,
+  }),[model])
+  const blend=useRef(0)
+  useFrame((_,dt)=>{
+    const speed=motion?.current.speed ?? 0
+    blend.current=THREE.MathUtils.damp(blend.current,Math.min(1,speed/2.7),12,dt)
+    const phase=(motion?.current.distance ?? 0)*Math.PI*2/1.5
+    const stride=Math.sin(phase)*.38*blend.current
+    joints.leftHip.rotation.x=stride
+    joints.rightHip.rotation.x=-stride
+    joints.leftKnee.rotation.x=Math.max(0,-Math.sin(phase))*.48*blend.current
+    joints.rightKnee.rotation.x=Math.max(0,Math.sin(phase))*.48*blend.current
+    joints.leftShoulder.rotation.x=-stride*.65
+    joints.rightShoulder.rotation.x=stride*.65
+    model.position.y=Math.sin(phase*2)*.014*blend.current
+  })
   return <primitive object={model} dispose={null}/>
 }
