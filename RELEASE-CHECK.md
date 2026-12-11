@@ -14,7 +14,7 @@ Build
 
     npm.cmd run build --prefix orbit-candidate
 
-Bu nusxa Supabase klientini yaratmaydi. Mahalliy katalog va profil keshidan foydalanadi.
+Development rejimi standart holatda mahalliy katalog va profil keshidan foydalanadi. Production build VITE_SUPABASE_URL va VITE_SUPABASE_ANON_KEY sozlangan bo'lsa Supabase Auth bilan ishlaydi.
 Ishchi nusxaga .env yoki provider maxfiy kalitlari ko'chirilmagan.
 Production yoki GitHub main yangilanmagan.
 
@@ -111,3 +111,18 @@ oynasini ochish ham o'tdi. Sintetik sotuvchi yozuvi bilan GLB yuklanishi va HTTP
 buyurtma havolasi tekshirildi. Tashqi buyurtma yuborilmadi. Jonli savdo sinovdan o'tkazilmadi.
 Remote avatarlar uchun ham shu bo'g'imli animatsiya va burilish kodi qo'llandi,
 lekin jonli multiplayer ulanishi ushbu offline candidate'da tekshirilmagan.
+
+## Email registratsiyasi va Google OAuth
+
+Email/password kirish bilan bir oynada registratsiya qo'shildi. Parol takrori tekshiriladi.
+SignUp javobi session bermasa email tasdiqlashi kutilayotgani ko'rsatiladi.
+Google OAuth PKCE (S256) ishlatadi, getSession callback kodini almashtirgach URL tozalanadi.
+Google o'chirilgan provayder uchun foydalanuvchiga aniq xabar beriladi.
+Super-Admin klienti va huquqlari bu o'zgarishdan alohida.
+1280/390 testlarda parol mosligi, email tasdiqi, Google o'chirilgan holati, sintetik OAuth
+qaytishi, PKCE verifier, session reload va logout o'tdi. Haqiqiy signup yoki xat yuborish bajarilmadi.
+Supabase public settings o'qildi — email yoqilgan, signup ruxsat etilgan, Google o'chirilgan.
+on_auth_user_created_profile triggeri mavjudligi faqat o'qish bilan tekshirildi.
+Google Cloud OAuth Client va Supabase Google konfiguratsiyasi hali ulanmagan.
+Ushbu tashqi sozlama uchun boshqaruv kirishi kerak. Jonli konfiguratsiya va foydalanuvchilar o'zgartirilmagan.
+
