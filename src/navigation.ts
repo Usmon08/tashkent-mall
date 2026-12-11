@@ -27,6 +27,8 @@ export function canWalk(x: number,z: number,floor: number) {
     if(Math.abs(p.x)>3.55 && Math.abs(p.z)<2.95) return false
     if(p.z < -2.18) return false
     if(p.z>2.25 && p.z<2.98 && Math.abs(p.x)>.77) return false
+    // Solid display plinths sit behind the two glass panes; the doorway stays open.
+    if ([-2.4,2.4].some(center => Math.hypot(p.x-center,p.z-2.02)<.9)) return false
     if(furniture.some(item=>Math.abs(p.x-item.x)<item.w/2+radius && Math.abs(p.z-item.z)<item.d/2+radius)) return false
     return true
   }
