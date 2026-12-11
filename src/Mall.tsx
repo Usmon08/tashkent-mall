@@ -1,4 +1,4 @@
-import { ShelfProducts } from './StoreProducts'
+import { ProductShape, ShelfProducts } from './StoreProducts'
 import { demoAssortment } from './catalog'
 import { canWalk, cameraClear, furniture, interiorStore, localPoint, movePosition, rotationFor } from './navigation'
 import { CharacterModel } from './CharacterModel'
@@ -11,7 +11,7 @@ import type { StorefrontData } from './types'
 import type { MallPlayer, MallReaction } from './useMallPresence'
 import type { Product } from './catalog'
 
-import { GalleryFloor, useWindowDisplay } from './Gallery'
+import { GalleryFloor, useWoodGrain } from './Gallery'
 
 
 function RepeatedColumns() {
@@ -27,7 +27,7 @@ function RepeatedColumns() {
   }, [])
   useLayoutEffect(() => { if (mesh.current) { matrices.forEach((m, i) => mesh.current.setMatrixAt(i, m)); mesh.current.instanceMatrix.needsUpdate = true } }, [matrices])
   return <instancedMesh ref={mesh} args={[undefined, undefined, matrices.length]} castShadow receiveShadow>
-    <boxGeometry args={[0.42, floorHeight, 0.42]} /><meshStandardMaterial color="#65748a" metalness={0.65} roughness={0.3} />
+    <boxGeometry args={[0.42, floorHeight, 0.42]} /><meshStandardMaterial color="#b4aa97" metalness={0.65} roughness={0.25} />
   </instancedMesh>
 }
 
@@ -47,26 +47,50 @@ function ProductPoster({ product, color }: { product: Product; color: string }) 
   </group>
 }
 
-function Storefront({ store, active, storefront, product, displayProducts, onProduct, onSelect }: { store: typeof stores[number]; active: boolean; storefront?: StorefrontData; product?: Product; displayProducts:Product[]; onProduct:(product:Product)=>void; onSelect: () => void }) {
+function WindowMerchandise({ category, color }: { category: string; color: string }) {
+  const fashion = ['Moda','Sport','Outdoor','Bolalar'].includes(category)
+  return <group>
+    <mesh position={[0,.15,0]}><cylinderGeometry args={[.59,.61,.3,24]}/><meshStandardMaterial color="#e3dbcb" roughness={.35}/></mesh>
+    {fashion ? <group position={[0,.3,0]}>
+      <mesh position={[0,1.1,0]} scale={[1,1,.65]}><capsuleGeometry args={[.19,.3,5,16]}/><meshStandardMaterial color={color} roughness={.95}/></mesh>
+      <mesh position={[0,1.65,0]} scale={[.85,1.12,.9]}><sphereGeometry args={[.13,16,12]}/><meshStandardMaterial color="#e2dacb" roughness={.75}/></mesh>
+      {[-1,1].map(side=><group key={side}>
+        <mesh position={[side*.105,.46,0]}><capsuleGeometry args={[.073,.72,4,10]}/><meshStandardMaterial color="#423d36" roughness={.9}/></mesh>
+        <mesh position={[side*.24,1.05,0]} rotation={[0,0,side*.08]}><capsuleGeometry args={[.055,.43,4,10]}/><meshStandardMaterial color={color} roughness={.9}/></mesh>
+      </group>)}
+    </group> : <group position={[0,.8,0]} scale={2.3}><ProductShape category={category}/></group>}
+  </group>
+}
+
+function Storefront({ store, active, visualDetail, storefront, product, displayProducts, onProduct, onSelect }: { store: typeof stores[number]; active: boolean; visualDetail: boolean; storefront?: StorefrontData; product?: Product; displayProducts:Product[]; onProduct:(product:Product)=>void; onSelect: () => void }) {
   const [x, , z] = store.position
   const horizontal = Math.abs(z) > Math.abs(x)
-  const display = useWindowDisplay(store.category, storefront?.bannerColor ?? store.color)
+  const wood = useWoodGrain()
   const rotation = horizontal ? (z > 0 ? Math.PI : 0) : (x > 0 ? -Math.PI / 2 : Math.PI / 2)
   return <group position={[x, 0, z]} rotation={[0, rotation, 0]} onClick={(e) => { e.stopPropagation(); onSelect() }}>
     {[-1,1].map(side=><mesh key={side} position={[side*3.8,1.98,0]}><boxGeometry args={[.2,3.96,5.3]}/><meshStandardMaterial color="#614e40"/></mesh>)}
     <mesh position={[0,1.98,-2.55]}><boxGeometry args={[7.8,3.96,.2]}/><meshStandardMaterial color="#ddd0bb"/></mesh>
     <mesh position={[0,3.98,0]}><boxGeometry args={[7.8,.12,5.3]}/><meshStandardMaterial color="#e8ddcc"/></mesh>
-    {[-1,1].map(side=><mesh key={side} position={[side*2.4,1.4,2.65]}><planeGeometry args={[2.6,2.8]}/><meshBasicMaterial map={display} side={THREE.DoubleSide}/></mesh>)}
+    <mesh position={[0,.015,0]} receiveShadow><boxGeometry args={[7.4,.025,5.1]}/><meshStandardMaterial map={wood} bumpMap={wood} bumpScale={.008} roughness={.42}/></mesh>
+    {[-1,1].map(side=><group key={side}>
+      {visualDetail && <group position={[side*2.4,0,2.02]}><WindowMerchandise category={store.category} color={['Moda','Go‘zallik','Uy uchun'].includes(store.category)?'#a58f79':store.color}/></group>}
+      <mesh position={[side*2.4,1.4,2.68]}><planeGeometry args={[2.6,2.8]}/><meshPhysicalMaterial color="#d8e6e3" transparent opacity={.16} roughness={.035} metalness={.1} envMapIntensity={1.3} side={THREE.DoubleSide} depthWrite={false}/></mesh>
+      <mesh position={[side*2.4,2.83,2.05]}><boxGeometry args={[2.4,.035,.22]}/><meshStandardMaterial color="#fff0cf" emissive="#ffd399" emissiveIntensity={1.2} toneMapped={false}/></mesh>
+    </group>)}
     {[-3.72,-1.08,1.08,3.72].map(x=><mesh key={x} position={[x,1.45,2.7]}><boxGeometry args={[.075,2.84,.12]}/><meshStandardMaterial color="#4e483e"/></mesh>)}
     {furniture.map((item,index)=><group key={index} position={[item.x,0,item.z]}>
-      <mesh position={[0,item.h/2,0]}><boxGeometry args={[item.w,item.h,item.d]}/><meshStandardMaterial color="#987759"/></mesh>
-      {[.35,.85,1.3].filter(y=>y<item.h).map(y=><mesh key={y} position={[0,y,0]}><boxGeometry args={[item.w+.04,.07,item.d+.04]}/><meshStandardMaterial color="#d9bd91"/></mesh>)}
+      <mesh position={[0,item.h/2,0]}><boxGeometry args={[item.w,item.h,item.d]}/><meshStandardMaterial color="#745c45" roughness={.7}/></mesh>
+      {[.35,.85,1.3].filter(y=>y<item.h).map(y=><group key={y}>
+        <mesh position={[0,y,0]}><boxGeometry args={[item.w+.04,.045,item.d+.04]}/><meshStandardMaterial color="#c3ad89" roughness={.32} metalness={.35}/></mesh>
+        <mesh position={[0,y-.035,item.d/2+.023]}><boxGeometry args={[item.w,.012,.012]}/><meshBasicMaterial color="#ffe5bb" toneMapped={false}/></mesh>
+      </group>)}
 
     </group>)}
     <Text font="/fonts/cormorant-garamond-latin-500-normal.woff" position={[0,2.35,-2.4]} fontSize={.35} color="#51422e">{store.name}</Text>
     <mesh position={[0,3.45,2.69]}><boxGeometry args={[7.78,1.02,.27]}/><meshStandardMaterial color={active ? '#65513e' : '#342f2b'} /></mesh>
     <mesh position={[0,2.94,2.85]}><planeGeometry args={[7.66,.045]}/><meshBasicMaterial color={storefront?.bannerColor ?? store.color}/></mesh>
     <Text font="/fonts/cormorant-garamond-latin-500-normal.woff" position={[0,3.45,2.84]} fontSize={.48} letterSpacing={.18} color="#fff1d6" anchorX="center" anchorY="middle">{store.name}</Text>
+    <mesh position={[0,3.89,2.86]}><boxGeometry args={[7.5,.025,.035]}/><meshStandardMaterial color="#b5a17e" metalness={.8} roughness={.23}/></mesh>
     <ShelfProducts products={displayProducts} category={store.category} onSelect={onProduct}/>
     {product && <ProductPoster product={product} color={store.color}/>}
   </group>
@@ -85,11 +109,26 @@ function PromoStand({ store, slot }: { store?: typeof stores[number]; slot: 'atr
   </group>
 }
 
-function Escalator({ position }: { position: [number, number, number]; reverse?: boolean }) {
+function Escalator({ position, reverse = false }: { position: [number, number, number]; reverse?: boolean }) {
+  const steps=useRef<THREE.InstancedMesh>(null!)
+  const dummy=useMemo(()=>new THREE.Object3D(),[])
+  useFrame(state=>{
+    if(!steps.current) return
+    const offset=state.clock.elapsedTime*(reverse?-.16:.16)
+    for(let i=0;i<26;i++) {
+      const t=((i/26+offset)%1+1)%1
+      dummy.position.set(0,t*5+.025,(t-.5)*8);dummy.updateMatrix()
+      steps.current.setMatrixAt(i,dummy.matrix)
+    }
+    steps.current.instanceMatrix.needsUpdate=true
+  })
   return <group position={position} rotation={[0, 0, 0]}>
-    <mesh position={[0, 2.5, 0]} rotation={[-Math.atan(5/8), 0, 0]}><boxGeometry args={[2.2, 0.18, Math.hypot(5,8)]} /><meshStandardMaterial color="#92a6bb" metalness={0.8} roughness={0.25} /></mesh>
-    <mesh position={[-1.05, 3.1, 0]} rotation={[-Math.atan(5/8), 0, 0]}><boxGeometry args={[0.08, 0.08, Math.hypot(5,8)]} /><meshStandardMaterial color="#71e1d0" emissive="#31bba8" emissiveIntensity={0.7} /></mesh>
-    <mesh position={[1.05, 3.1, 0]} rotation={[-Math.atan(5/8), 0, 0]}><boxGeometry args={[0.08, 0.08, Math.hypot(5,8)]} /><meshStandardMaterial color="#71e1d0" emissive="#31bba8" emissiveIntensity={0.7} /></mesh>
+    <mesh position={[0, 2.38, 0]} rotation={[-Math.atan(5/8), 0, 0]}><boxGeometry args={[2.2, 0.18, Math.hypot(5,8)]} /><meshStandardMaterial color="#747a79" metalness={0.85} roughness={0.3} /></mesh>
+    <instancedMesh ref={steps} args={[undefined,undefined,26]} frustumCulled={false} receiveShadow><boxGeometry args={[1.86,.11,.33]}/><meshStandardMaterial color="#8b9393" metalness={.85} roughness={.34}/></instancedMesh>
+    {[-1.05,1.05].map(side=><group key={side}>
+      <mesh position={[side,3,0]} rotation={[-Math.atan(5/8),0,0]}><boxGeometry args={[.045,.75,Math.hypot(5,8)]}/><meshPhysicalMaterial color="#cee0df" transparent opacity={.25} roughness={.08} metalness={.1} depthWrite={false}/></mesh>
+      <mesh position={[side,3.4,0]} rotation={[-Math.atan(5/8),0,0]}><boxGeometry args={[.12,.085,Math.hypot(5,8)]}/><meshStandardMaterial color="#292d2b" roughness={.7}/></mesh>
+    </group>)}
   </group>
 }
 
@@ -107,18 +146,19 @@ function CoinPickup({ id, collected, onCollect }: { id: string; collected: boole
 export function Mall({ interior, onProduct, detailed, floor: currentFloor, selectedStore, onSelectStore, collectedCoinIds, onCollectCoin, storefronts = {}, products = [], promoSlots = [] }: { interior:string|null; onProduct:(product:Product)=>void; detailed: boolean; floor: number; selectedStore: string | null; onSelectStore: (id: string) => void; collectedCoinIds: string[]; onCollectCoin: (id: string) => void; storefronts?: Record<string, StorefrontData>; products?: Product[]; promoSlots?: {slot_key: 'atrium'|'escalator'; store_id: string|null}[] }) {
   const floors = useMemo(() => Array.from({ length: 5 }, (_, i) => i), [])
   return <>
-    <color attach="background" args={['#eadfcf']} /><fog attach="fog" args={['#e7dccd', 38, 89]} />
-    <hemisphereLight args={['#fff4dd','#a68d77',1.75]}/><directionalLight position={[-16,32,14]} intensity={2.3} color="#fff1da"/>
+    <color attach="background" args={['#e8e1d6']} /><fog attach="fog" args={['#e8e1d6', 42, 105]} />
+    <hemisphereLight args={['#edf2fa','#9c866f',.9]}/><directionalLight castShadow position={[-16,32,14]} intensity={2.2} color="#fff0db" shadow-mapSize={[1024,1024]} shadow-camera-left={-26} shadow-camera-right={26} shadow-camera-top={26} shadow-camera-bottom={-26} shadow-camera-far={85} shadow-normalBias={.035}/>
     {floors.filter(floor => Math.abs(floor-currentFloor) <= (detailed ? 1 : 0)).map((floor) => <group key={floor} position={[0, floor * floorHeight, 0]}>
       <GalleryFloor upper={floor>0}/>
-      <Text font="/fonts/cormorant-garamond-latin-500-normal.woff" position={[-20.5, 0.25, -20.5]} fontSize={0.9} color="#d9e6f4" anchorX="left" anchorY="middle">{`0${floor + 1} / QAVAT`}</Text>
-      {stores.filter((store) => store.floor === floor + 1).map((store) => <Storefront key={store.id} store={store} storefront={storefronts[store.id]} product={detailed ? products.find((item) => item.storeId === store.id && !item.isDemo) : undefined} displayProducts={interior===store.id ? (products.some(p=>p.storeId===store.id&&!p.isDemo)?products.filter(p=>p.storeId===store.id&&!p.isDemo):storefronts[store.id]?.ownerId?[]:demoAssortment(store.id)) : []} onProduct={onProduct} active={selectedStore === store.id} onSelect={() => onSelectStore(store.id)} />)}
+      <Text font="/fonts/cormorant-garamond-latin-500-normal.woff" position={[-20.5, 2.6, -21.5]} fontSize={0.4} color="#544b3c" anchorX="left" anchorY="middle">{`ORBIT  /  LEVEL 0${floor + 1}`}</Text>
+      {stores.filter((store) => store.floor === floor + 1).map((store) => <Storefront key={store.id} visualDetail={floor === currentFloor} store={store} storefront={storefronts[store.id]} product={detailed ? products.find((item) => item.storeId === store.id && !item.isDemo) : undefined} displayProducts={interior===store.id ? (products.some(p=>p.storeId===store.id&&!p.isDemo)?products.filter(p=>p.storeId===store.id&&!p.isDemo):storefronts[store.id]?.ownerId?[]:demoAssortment(store.id)) : []} onProduct={onProduct} active={selectedStore === store.id} onSelect={() => onSelectStore(store.id)} />)}
       {floor % 2 === 0 && <CoinPickup id={`hidden-coin-${floor + 1}`} collected={collectedCoinIds.includes(`hidden-coin-${floor + 1}`)} onCollect={onCollectCoin} />}
       {floor < 4 && <><Escalator position={[-2, 0, 9]} /><Escalator position={[1, 0, 9]} reverse /><mesh position={[-14, 1.4, -4]}><boxGeometry args={[2.5, 2.8, 2.5]} /><meshStandardMaterial color="#7da1bb" metalness={0.75} roughness={0.2} transparent opacity={0.65} /></mesh></>}
     </group>)}
     {(['atrium','escalator'] as const).map((slot) => { const placement=promoSlots.find((item)=>item.slot_key===slot); const store=stores.find((item)=>item.id===placement?.store_id); return <PromoStand key={slot} store={store} slot={slot}/> })}
     {!detailed && currentFloor>0 && <group position={[0,(currentFloor-1)*floorHeight,0]}><Escalator position={[-2,0,9]}/><Escalator position={[1,0,9]}/></group>}
     <RepeatedColumns />
+    {Array.from({length:9},(_,i)=><mesh key={'cross-'+i} position={[0,24.9,(i-4)*6]}><boxGeometry args={[48,.18,.08]}/><meshStandardMaterial color="#d3ccbe" roughness={.3} metalness={.5}/></mesh>)}
     {Array.from({length:13},(_,i)=><mesh key={i} position={[(i-6)*4,25,0]}><boxGeometry args={[.18,.32,48]}/><meshStandardMaterial color="#ac9b86"/></mesh>)}
     <mesh position={[0,25.2,0]}><boxGeometry args={[48,.08,48]}/><meshBasicMaterial color="#faf2de"/></mesh>
   </>
@@ -256,3 +296,4 @@ export function RemoteAvatar({ player, reaction }: { player: MallPlayer; reactio
     {reaction && <Text font="/fonts/cormorant-garamond-latin-500-normal.woff" position={[0,3.65,0]} fontSize={0.62} color="#fff" anchorX="center" anchorY="middle">{reaction.emoji}</Text>}
   </group>
 }
+
