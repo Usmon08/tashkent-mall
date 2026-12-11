@@ -5,4 +5,12 @@ dist/
 !.env.example
 *.tsbuildinfo
 .vercel/
+
 
+dist-auth-test/
+*-check.cjs
+*-test.cjs
+*-test.png
+preview-*.png
+shop-*.png
+mebella-*.png

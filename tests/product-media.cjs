@@ -1,0 +1,11 @@
+const fs=require('fs'),assert=require('assert/strict');fs.mkdirSync('.vercel',{recursive:true});
+require('esbuild').buildSync({entryPoints:['src/productMedia.ts'],bundle:true,platform:'node',format:'cjs',outfile:'.vercel/product-media.cjs'});
+const {modelLink,productImages,orderLink}=require('../.vercel/product-media.cjs');
+const bag={imageUrl:'https://assets.example/bag.jpg',galleryUrls:['https://assets.example/bag.glb?sig=test','https://assets.example/bag-side.jpg','https://assets.example/bag.jpg'],orderUrl:'https://seller.example/bag'};
+assert.deepEqual(productImages(bag),[bag.imageUrl,'https://assets.example/bag-side.jpg']);assert.equal(modelLink(bag),bag.galleryUrls[0]);
+const shoe={imageUrl:'https://assets.example/shoe.jpg',galleryUrls:[]};assert.equal(modelLink(shoe),undefined);assert.deepEqual(productImages(shoe),[shoe.imageUrl]);
+assert.deepEqual(productImages({imageUrl:'',galleryUrls:[]}),[]);
+assert.deepEqual(productImages({imageUrl:'javascript:alert(1)',galleryUrls:['data:image/svg+xml,x','https://assets.example/file.glb']}),[]);
+assert.equal(orderLink({...bag,isDemo:true}),null);assert.equal(orderLink(bag),bag.orderUrl);
+assert(!fs.readFileSync('src/StoreProducts.tsx','utf8').includes('ProductShape'));assert(!fs.readFileSync('src/ProductViewer.tsx','utf8').includes('ProductShape'));
+console.log('PASS per-product image/model mapping, no arbitrary photo fallback, safe media URLs and no generic product substitutes');

@@ -1,8 +1,10 @@
 import { characterByName } from './characters'
-import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { commerceError, validateProduct } from './commerce'
 import { Product, starterProducts, tasks } from './catalog'
 import { supabase } from './lib/supabase'
-import type { StorefrontData } from './types'
+import { stores, type StorefrontData } from './types'
+import { presentStores } from './brands'
 
 export type SyncMode = 'connecting' | 'local' | 'online' | 'offline'
 type MallData = {
@@ -48,9 +50,9 @@ type MallContextValue = MallData & {
   clearSyncError: () => void
 }
 
-const STORAGE_KEY = 'orbit-mall-v3'
+const STORAGE_KEY = 'orbit-candidate-guest-v1'
 const initialData: MallData = {
-  coins: 120, products: starterProducts.map((product) => ({ ...product, isDemo: true })), storefronts: {}, paymentRequests: [], referralCode: '', checkinStreak: 0, promoSlots: [],
+  coins: supabase ? 0 : 120, products: starterProducts.map((product) => ({ ...product, isDemo: true })), storefronts: {}, paymentRequests: [], referralCode: '', checkinStreak: 0, promoSlots: [],
   completedTaskIds: [], visitedStoreIds: [], foundCoinIds: [], claimedStoreIds: [], ownedStoreIds: [],
   ownedCosmeticIds: [], userId: null, character: null, username: 'Mehmon', syncMode: supabase ? 'connecting' : 'local', syncError: null,
 }
@@ -61,9 +63,11 @@ function loadData(): MallData {
     const saved = localStorage.getItem(STORAGE_KEY)
     if (!saved) return initialData
     const data = JSON.parse(saved) as Partial<MallData>
+    if (data.userId) return initialData
+    if (supabase) return { ...initialData, character: characterByName(data.character)?.name ?? null, username: typeof data.username === 'string' ? data.username.slice(0, 32) : 'Mehmon' }
     return {
       ...initialData, ...data, character: characterByName(data.character)?.name ?? null,
-      products: Array.isArray(data.products) ? data.products : initialData.products,
+      products: Array.isArray(data.products) ? data.products.map(item => ({ ...item, isDemo: true })) : initialData.products,
       coins: Number.isFinite(data.coins) ? Math.max(0, Number(data.coins)) : initialData.coins,
       syncMode: supabase ? 'connecting' : 'local', syncError: null,
     }
@@ -76,9 +80,32 @@ function message(error: unknown) {
 
 export function MallProvider({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState<MallData>(loadData)
+  const mounted = useRef(true)
+  const revision = useRef(0)
+
+  const sharedCatalog = async () => {
+    if (!supabase) throw new Error('Baza sozlanmagan.')
+    const [catalog, storefronts] = await Promise.all([
+      supabase.from('products').select('id, store_id, title, price, currency, description, image_url, order_link, gallery_urls, discount_percent').order('created_at', { ascending: false }),
+      supabase.from('stores').select('id, floor, name, category, owner_id, is_claimed, banner_color, description, social_link, contact_link, listing_status, listing_price, listing_currency'),
+    ])
+    if (catalog.error || storefronts.error) throw catalog.error || storefronts.error
+    return { catalog, storefronts }
+  }
+
+  const loadPublicData = async () => {
+    const request = ++revision.current
+    const { catalog, storefronts } = await sharedCatalog()
+    if (!mounted.current || request !== revision.current) return
+    const products: Product[] = (catalog.data ?? []).map(row => ({ id: row.id, storeId: row.store_id, name: row.title, price: Number(row.price), currency: row.currency, description: row.description, imageUrl: row.image_url, orderUrl: row.order_link, galleryUrls: row.gallery_urls ?? [], discountPercent: row.discount_percent ?? 0, isDemo: false }))
+    setData(old => ({ ...old, userId: null, ownedStoreIds: [], products,
+      storefronts: Object.fromEntries((storefronts.data ?? []).map(row => [row.id, { name: row.name, category: row.category, ownerId: row.owner_id, bannerColor: row.banner_color, description: row.description, socialLink: row.social_link, contactLink: row.contact_link, listingStatus: row.listing_status, listingPrice: row.listing_price, listingCurrency: row.listing_currency }])),
+      claimedStoreIds: (storefronts.data ?? []).filter(row => row.is_claimed).map(row => row.id), syncMode: 'local', syncError: null }))
+  }
 
   const loadRemoteData = async (userId: string) => {
     if (!supabase) return
+    const request = ++revision.current
     const [profile, remoteStores, remoteProducts, completions, visits, coins, paymentRequests, checkin, promos] = await Promise.all([
       supabase.from('profiles').select('id, username, telegram_id, coins, avatar_items, referral_code').eq('id', userId).single(),
       supabase.from('stores').select('id, floor, name, category, owner_id, is_claimed, banner_color, description, social_link, contact_link, listing_status, listing_price, listing_currency'),
@@ -92,6 +119,7 @@ export function MallProvider({ children }: { children: React.ReactNode }) {
     ])
     const error = profile.error || remoteStores.error || remoteProducts.error || completions.error || visits.error || coins.error || paymentRequests.error || checkin.error || promos.error
     if (error) throw error
+    if (!mounted.current || request !== revision.current) return
     const sharedProducts: Product[] = (remoteProducts.data ?? []).map((row) => ({
       id: row.id, storeId: row.store_id, name: row.title, price: Number(row.price), currency: row.currency,
       description: row.description, imageUrl: row.image_url, orderUrl: row.order_link,
@@ -103,9 +131,9 @@ export function MallProvider({ children }: { children: React.ReactNode }) {
       coins: profileData.coins,
       username: profileData.username || old.username,
       userId,
-      products: [...starterProducts.map((item) => ({ ...item, isDemo: true })), ...sharedProducts],
+      products: sharedProducts,
       storefronts: Object.fromEntries((remoteStores.data ?? []).map((row) => [row.id, {
-        ownerId: row.owner_id, bannerColor: row.banner_color, description: row.description, socialLink: row.social_link,
+        name: row.name, category: row.category, ownerId: row.owner_id, bannerColor: row.banner_color, description: row.description, socialLink: row.social_link,
         contactLink: row.contact_link, listingStatus: row.listing_status, listingPrice: row.listing_price,
         listingCurrency: row.listing_currency,
       }])),
@@ -124,6 +152,7 @@ export function MallProvider({ children }: { children: React.ReactNode }) {
   }
 
   useEffect(() => {
+    mounted.current = true
     let cancelled = false
     async function connect() {
       if (!supabase) { setData((old) => ({ ...old, syncMode: 'local' })); return }
@@ -132,23 +161,58 @@ export function MallProvider({ children }: { children: React.ReactNode }) {
         if (current.error) throw current.error
         let session = current.data.session
         if (!session) {
-          const login = await supabase.auth.signInAnonymously()
-          if (login.error) throw login.error
-          session = login.data.session
+          await loadPublicData()
+          return
         }
-        if (!session) throw new Error('Supabase sessiyasi yaratilmadi. Anonymous sign-in yoqilganini tekshiring.')
         if (cancelled) return
-        setData(old => ({ ...old, userId: session.user.id, character: characterByName(session.user.user_metadata?.mall_character)?.name ?? null }))
+        setData(() => ({ ...initialData, coins: 0, userId: session.user.id, character: characterByName(session.user.user_metadata?.mall_character)?.name ?? null }))
         await loadRemoteData(session.user.id)
       } catch (error) {
         if (!cancelled) setData((old) => ({ ...old, syncMode: 'offline', syncError: `Supabase ulanmagan: ${message(error)}` }))
       }
     }
     void connect()
-    return () => { cancelled = true }
+    return () => { cancelled = true; mounted.current = false; revision.current++ }
   }, [])
 
-  useEffect(() => { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)) }, [data])
+  useEffect(() => {
+    if (!supabase) return
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const refresh = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        if (stopped || document.visibilityState === 'hidden') return
+        void (data.userId ? loadRemoteData(data.userId) : loadPublicData()).catch(error => {
+          if (!stopped) setData(old => ({ ...old, syncMode: 'offline', syncError: `Yangilash bajarilmadi: ${message(error)}` }))
+        })
+      }, 500)
+    }
+    const channel = supabase.channel(`catalog-${data.userId ?? 'visitor'}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'stores' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, refresh).subscribe()
+    const poll = setInterval(refresh, 60_000)
+    window.addEventListener('online', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      stopped = true; clearTimeout(timer); clearInterval(poll)
+      window.removeEventListener('online', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+      void supabase?.removeChannel(channel)
+    }
+  }, [data.userId])
+
+  useEffect(() => { if (!data.userId && data.syncMode === 'local') {
+    // Public seller catalog and ownership always come from the server.
+    const guest = supabase ? { character: data.character, username: data.username } : data
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(guest)) } catch { /* Browsing remains available when storage is full. */ }
+  } }, [data])
+
+  const blocked = () => {
+    const error = commerceError(!!supabase, data.userId, data.syncMode)
+    if (error) setData(old => ({ ...old, syncError: error }))
+    return error
+  }
 
   const value = useMemo<MallContextValue>(() => ({
     ...data,
@@ -161,6 +225,7 @@ export function MallProvider({ children }: { children: React.ReactNode }) {
       } else setData((old) => old.visitedStoreIds.includes(id) ? old : { ...old, visitedStoreIds: [...old.visitedStoreIds, id] })
     },
     collectCoin: async (id) => {
+      if (blocked()) return
       if (data.foundCoinIds.includes(id)) return
       if (supabase && data.syncMode === 'online') {
         const { error } = await supabase.rpc('claim_coin', { p_coin_key: id })
@@ -169,6 +234,7 @@ export function MallProvider({ children }: { children: React.ReactNode }) {
       } else setData((old) => old.foundCoinIds.includes(id) ? old : { ...old, coins: old.coins + 10, foundCoinIds: [...old.foundCoinIds, id] })
     },
     completeTask: async (id) => {
+      if (blocked()) return
       if (data.completedTaskIds.includes(id)) return
       if (id === 'telegram-channel' && supabase && data.syncMode === 'online') return
       if (supabase && data.syncMode === 'online') {
@@ -200,6 +266,7 @@ export function MallProvider({ children }: { children: React.ReactNode }) {
       } catch (failure) { return { ok: false, message: message(failure) } }
     },
     claimStore: async (id) => {
+      if (blocked()) return false
       if (data.claimedStoreIds.includes(id)) return false
       if (data.coins < 80) return false
       if (supabase && data.syncMode === 'online') {
@@ -212,6 +279,7 @@ export function MallProvider({ children }: { children: React.ReactNode }) {
       return true
     },
     buyCosmetic: async (id, cost) => {
+      if (blocked()) return
       if (data.ownedCosmeticIds.includes(id) || data.coins < cost) return
       if (supabase && data.syncMode === 'online') {
         const { error } = await supabase.rpc('purchase_avatar_item', { p_item_id: id })
@@ -220,17 +288,29 @@ export function MallProvider({ children }: { children: React.ReactNode }) {
       } else setData((old) => old.ownedCosmeticIds.includes(id) || old.coins < cost ? old : { ...old, coins: old.coins - cost, ownedCosmeticIds: [...old.ownedCosmeticIds, id] })
     },
     saveProduct: async (product) => {
+      const unavailable = blocked()
+      if (unavailable) throw new Error(unavailable)
+      try { validateProduct(product) } catch (error) { setData(old => ({ ...old, syncError: message(error) })); throw error }
+      if (!data.ownedStoreIds.includes(product.storeId)) {
+        const error = new Error('Faqat do‘kon egasi mahsulot qo‘sha oladi.')
+        setData(old => ({ ...old, syncError: error.message })); throw error
+      }
       if (supabase && data.syncMode === 'online') {
         const { error } = await supabase.from('products').upsert({ id: product.id, store_id: product.storeId, title: product.name, price: product.price, currency: product.currency, description: product.description, image_url: product.imageUrl, order_link: product.orderUrl, gallery_urls: product.galleryUrls ?? [], discount_percent: product.discountPercent ?? 0 })
         if (error) { setData((old) => ({ ...old, syncError: message(error) })); throw error }
         await loadRemoteData(data.userId!)
       } else setData((old) => {
         const exists = old.products.some((item) => item.id === product.id)
-        const clean = { ...product, isDemo: false }
+        const clean = { ...product, isDemo: true }
         return { ...old, products: exists ? old.products.map((item) => item.id === product.id ? clean : item) : [...old.products, clean] }
       })
     },
     deleteProduct: async (id) => {
+      if (blocked()) return
+      const product = data.products.find(item => item.id === id)
+      if (!product || !data.ownedStoreIds.includes(product.storeId)) {
+        setData(old => ({ ...old, syncError: 'Faqat do‘kon egasi mahsulotni o‘chira oladi.' })); return
+      }
       if (supabase && data.syncMode === 'online') {
         const { error } = await supabase.from('products').delete().eq('id', id)
         if (error) { setData((old) => ({ ...old, syncError: message(error) })); return }
@@ -238,6 +318,8 @@ export function MallProvider({ children }: { children: React.ReactNode }) {
       } else setData((old) => ({ ...old, products: old.products.filter((item) => item.id !== id) }))
     },
     saveStorefront: async (id, storefront) => {
+      const unavailable = blocked()
+      if (unavailable) throw new Error(unavailable)
       if (!data.ownedStoreIds.includes(id)) throw new Error('Faqat do‘kon egasi vitrinani tahrirlay oladi.')
       if (supabase && data.syncMode === 'online') {
         const { error } = await supabase.from('stores').update({ banner_color: storefront.bannerColor, description: storefront.description, social_link: storefront.socialLink, contact_link: storefront.contactLink, listing_status: storefront.listingStatus, listing_price: storefront.listingPrice, listing_currency: storefront.listingCurrency }).eq('id', id)
@@ -311,3 +393,5 @@ export function useMallStore() {
   if (!context) throw new Error('useMallStore must be used inside MallProvider')
   return context
 }
+
+export function useMallStores() { const mall=useMallStore(); return useMemo(()=>presentStores(stores,mall.storefronts,mall.products),[mall.storefronts,mall.products]) }
