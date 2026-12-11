@@ -13,6 +13,8 @@ const {chromium}=require(process.env.ORBIT_PLAYWRIGHT_PATH || 'playwright-core')
   await page.goto('http://mall.test');await page.waitForFunction(()=>window.__fixturePosition);
   assert.equal(await page.locator('.level-rail,.floor-jump').count(),0);
   await page.keyboard.press('KeyE');await page.keyboard.press('KeyQ');assert.equal(await page.evaluate(()=>window.__fixtureFloor),0);
+  await page.locator('.service-toggle').click();const menu=await page.locator('#mall-services').boundingBox();assert(menu&&menu.y>=0&&menu.y+menu.height<844,'menu clipped after floor rail removal');await page.locator('.service-toggle').click();
+  if(process.env.ORBIT_MENU_ONLY==='1'){assert.deepEqual(errors,[]);console.log('PASS',mobile?'mobile':'desktop','menu opens on screen without floor rail');await page.close();continue;}
   // Use the real camera drag to align yaw with the escalator, no teleport hook.
   const cx=mobile?195:640;await page.mouse.move(cx,400);await page.mouse.down();await page.mouse.move(cx-68,400,{steps:10});await page.mouse.up();
   const cdp=mobile?await page.context().newCDPSession(page):null;
