@@ -125,6 +125,14 @@ Supabase public settings o'qildi — email yoqilgan, signup ruxsat etilgan, Goog
 on_auth_user_created_profile triggeri mavjudligi faqat o'qish bilan tekshirildi.
 Google Cloud OAuth Client va Supabase Google konfiguratsiyasi hali ulanmagan.
 Ushbu tashqi sozlama uchun boshqaruv kirishi kerak. Jonli konfiguratsiya va foydalanuvchilar o'zgartirilmagan.
+# Product visual identity — 2026-12-12
+
+Removed category-generated bags, shirts, bottles and other generic meshes from product displays. Cards, shelf photos, storefront posters and the viewer resolve images from the same product record, contain the full image and do not insert an unrelated stock-photo substitute. A product with a GLB in its own gallery uses one shared normalized-model component in the shelf and the viewer. The heavy model loads only in the store/viewer; exterior displays use the actual photo. Failed GLB loads fall back to that product's image, and image hosts without WebGL CORS can use the same image through a transformed HTML display.
+
+Products without a GLB have a photo preview explicitly labelled as a photo; they are not advertised as generated volume models. No image-to-3D reconstruction was performed. Exact geometry/material fidelity still requires a separately supplied, product-specific GLB and confirmation that the model represents the photographed SKU. Existing seller/catalog database rows were not altered.
+
+Validation: TypeScript/Vite build; `node tests/product-media.cjs`; desktop 1280/mobile 390 synthetic GLB, failed model, missing image, non-CORS texture fallback and aspect-ratio browser tests; all 12 first-store catalog cards compared to their enlarged image/name at both widths, demo orders blocked and store entry preserved. Browser tests: `tests/product-visual.cjs`, `tests/product-catalog.cjs` (Playwright Core + installed Edge; optional ORBIT_PLAYWRIGHT_PATH). All external requests in tests were intercepted or blocked. Photo-only fallback intentionally replaces the former misleading generic mesh.
+
 # Continuous escalators and navigation — 2026-12-12
 
 Passenger transport and moving steps share metre-based geometry and a 0.65 m/s belt speed. Boarding preserves lateral position and starts on a flat landing; standing riders move automatically and walking along the belt adds speed. The continuous height curve includes both landings. Real floor openings, side guards and wider bypass walkways keep the shaft closed to pedestrians. Both floors render during travel even in low quality. The ride camera shortens its boom to avoid the escalator underside.
