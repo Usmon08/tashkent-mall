@@ -1,5 +1,27 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+
+let woodGrain: THREE.CanvasTexture | undefined
+export function useWoodGrain() {
+  return useMemo(()=>{
+    if(woodGrain) return woodGrain
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=256
+    const ctx=canvas.getContext('2d')!
+    ctx.fillStyle='#b9a083';ctx.fillRect(0,0,256,256)
+    for(let plank=0;plank<4;plank++) {
+      ctx.fillStyle=['#bca387','#b39a7e','#bfa78c','#b79c7d'][plank];ctx.fillRect(plank*64,0,64,256)
+      for(let line=0;line<30;line++) {
+        ctx.beginPath()
+        for(let y=0;y<=256;y+=8){const x=plank*64+line*2+Math.sin(y*.045+line)*.9;if(y===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)}
+        ctx.strokeStyle=line%3?'#745c3b19':'#f4e4ca33';ctx.lineWidth=.65;ctx.stroke()
+      }
+      ctx.fillStyle='#7b674e66';ctx.fillRect(plank*64,0,.8,256);ctx.fillRect(plank*64,(plank%2)*128,64,.8)
+    }
+    woodGrain=new THREE.CanvasTexture(canvas);woodGrain.colorSpace=THREE.SRGBColorSpace
+    woodGrain.wrapS=woodGrain.wrapT=THREE.RepeatWrapping;woodGrain.repeat.set(2,2)
+    return woodGrain
+  },[])
+}
 
 // Paint the display locally so storefronts also work on slow connections.
 export function useWindowDisplay(category: string, accent: string) {
@@ -58,21 +80,47 @@ export function useWindowDisplay(category: string, accent: string) {
   return texture
 }
 
+function Foliage() {
+  const mesh=useRef<THREE.InstancedMesh>(null!)
+  useLayoutEffect(()=>{
+    const dummy=new THREE.Object3D()
+    for(let i=0;i<36;i++) {
+      const angle=i*2.39996,radius=.25+(i%5)*.12
+      dummy.position.set(Math.cos(angle)*radius,2.15+Math.sin(i*1.7)*.43,Math.sin(angle)*radius)
+      dummy.rotation.set(Math.sin(i)*.5,angle,Math.cos(i)*.4)
+      dummy.scale.set(.55,.15,.95);dummy.updateMatrix()
+      mesh.current.setMatrixAt(i,dummy.matrix)
+      mesh.current.setColorAt(i,new THREE.Color(['#556847','#71805a','#87936c','#3e5637'][i%4]))
+    }
+    mesh.current.instanceMatrix.needsUpdate=true
+    if(mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate=true
+  },[])
+  return <instancedMesh ref={mesh} args={[undefined,undefined,36]}><sphereGeometry args={[.58,10,7]}/><meshStandardMaterial roughness={.93}/></instancedMesh>
+}
+
 export function GalleryFloor({ upper }: { upper: boolean }) {
   const stone = useMemo(() => {
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = 256
     const ctx = canvas.getContext('2d')!
-    ctx.fillStyle = '#dacfc0'
+    ctx.fillStyle = '#ded9ce'
     ctx.fillRect(0,0,256,256)
     let seed = 31
     const next = () => ((seed = seed * 16807 % 2147483647) / 2147483647)
-    for (let i=0; i<5800; i++) {
-      ctx.fillStyle = i % 2 ? '#82726221' : '#fff9eb5e'
-      ctx.fillRect(next()*256,next()*256,next()*2+.4,1)
+    for (let i=0; i<2200; i++) {
+      ctx.fillStyle = i % 2 ? '#7c766813' : '#ffffff34'
+      ctx.fillRect(next()*256,next()*256,next()*2+.4,.6)
     }
-    ctx.strokeStyle = '#ad9e8d'
-    ctx.lineWidth = 1
+    for(let vein=0;vein<8;vein++) {
+      ctx.beginPath(); const start=next()*320-40
+      for(let y=-10;y<270;y+=4) {
+        const x=start+Math.sin(y*.024+vein)*14+y*.24
+        if(y===-10) ctx.moveTo(x,y); else ctx.lineTo(x,y)
+      }
+      ctx.strokeStyle=vein%2?'#a9a18d35':'#f7f2e64a'; ctx.lineWidth=vein%3===0?1.3:.5;ctx.stroke()
+    }
+    ctx.strokeStyle = '#b3ad9f'
+    ctx.lineWidth = .6
     ctx.strokeRect(0,0,256,256)
     const map = new THREE.CanvasTexture(canvas)
     map.colorSpace = THREE.SRGBColorSpace
@@ -91,7 +139,7 @@ export function GalleryFloor({ upper }: { upper: boolean }) {
           uv.setXY(0,0,d/2); uv.setXY(1,w/2,d/2); uv.setXY(2,0,0); uv.setXY(3,w/2,0)
           uv.needsUpdate = true
         }}/>
-        <meshStandardMaterial map={stone} roughness={.48}/>
+        <meshStandardMaterial map={stone} bumpMap={stone} bumpScale={.006} roughness={.28} metalness={.08} envMapIntensity={.6}/>
       </mesh>
     </mesh>)}
     {upper && [-14,0,14].flatMap(x => [-15,15].map(z =>
@@ -100,13 +148,14 @@ export function GalleryFloor({ upper }: { upper: boolean }) {
       </mesh>))}
     {upper && [-8,8].flatMap(x => [[x,-8,8,.07],[x,8,8,.07],[x-4,0,.07,16],[x+4,0,.07,16]].map(([cx,z,w,d]) =>
       <group key={cx+','+z} position={[cx,0,z]}>
-        <mesh position={[0,.52,0]}><boxGeometry args={[w,1,d]}/><meshStandardMaterial color="#aec3bc" transparent opacity={.23} depthWrite={false}/></mesh>
-        <mesh position={[0,1.04,0]}><boxGeometry args={[w,.07,d]}/><meshStandardMaterial color="#856c4b" metalness={.4}/></mesh>
+        <mesh position={[0,.52,0]}><boxGeometry args={[w,1,d]}/><meshPhysicalMaterial color="#d1e5e2" transparent opacity={.2} roughness={.06} metalness={.12} envMapIntensity={1.2} depthWrite={false}/></mesh>
+        <mesh position={[0,1.04,0]}><boxGeometry args={[w,.055,d]}/><meshStandardMaterial color="#a99b80" metalness={.85} roughness={.23}/></mesh>
+        <mesh position={[0,.08,0]}><boxGeometry args={[w,.055,d]}/><meshStandardMaterial color="#9b998e" metalness={.7} roughness={.3}/></mesh>
       </group>))}
     {[-12,12].map(x => <group key={x} position={[x,0,-12]}>
       <mesh position={[0,.36,0]}><cylinderGeometry args={[.65,.52,.72,24]}/><meshStandardMaterial color="#b79d7e"/></mesh>
       <mesh position={[0,1.4,0]}><cylinderGeometry args={[.09,.12,1.65,10]}/><meshStandardMaterial color="#65513a"/></mesh>
-      {[[0,2.45,0],[-.34,2.12,.12],[.38,2.22,-.16]].map(([a,b,c],i)=><mesh key={i} position={[a,b,c]} scale={[.78,.97,.75]}><icosahedronGeometry args={[.8,1]}/><meshStandardMaterial color={['#63774b','#435c39','#708351'][i]} roughness={1}/></mesh>)}
+      <Foliage/>
       <mesh position={[1.7,.46,.25]}><boxGeometry args={[1.9,.22,.76]}/><meshStandardMaterial color="#96714f"/></mesh>
       <mesh position={[1.7,.19,.25]}><boxGeometry args={[1.25,.38,.48]}/><meshStandardMaterial color="#514c44"/></mesh>
     </group>)}
