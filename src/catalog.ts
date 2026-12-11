@@ -11,6 +11,8 @@ export type Product = {
   orderUrl: string
   galleryUrls?: string[]
   discountPercent?: number
+  priceKnown?: boolean
+  catalogSource?: { brandId:string; category:string; url:string }
   isDemo?: boolean
 }
 
