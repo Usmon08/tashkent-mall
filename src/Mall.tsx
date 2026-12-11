@@ -10,6 +10,7 @@ import { floorHeight, stores } from './types'
 import type { StorefrontData } from './types'
 import type { MallPlayer, MallReaction } from './useMallPresence'
 import type { Product } from './catalog'
+import { escalator, slopeLength, boardEscalator, advanceEscalator, type EscalatorRide } from './escalators'
 
 import { GalleryFloor, useWoodGrain } from './Gallery'
 
@@ -114,15 +115,20 @@ function Escalator({ position, reverse = false }: { position: [number, number, n
   const dummy=useMemo(()=>new THREE.Object3D(),[])
   useFrame(state=>{
     if(!steps.current) return
-    const offset=state.clock.elapsedTime*(reverse?-.16:.16)
+    const offset=state.clock.elapsedTime*escalator.beltSpeed/slopeLength*(reverse?-1:1)
     for(let i=0;i<26;i++) {
       const t=((i/26+offset)%1+1)%1
-      dummy.position.set(0,t*5+.025,(t-.5)*8);dummy.updateMatrix()
+      dummy.position.set(0,t*5-.015,(t-.5)*8);dummy.updateMatrix()
       steps.current.setMatrixAt(i,dummy.matrix)
     }
     steps.current.instanceMatrix.needsUpdate=true
   })
   return <group position={position} rotation={[0, 0, 0]}>
+    {[{z:4.45,y:0},{z:13.55,y:floorHeight}].map(deck=><group key={deck.z} position={[0,deck.y,deck.z-9]}>
+      <mesh position={[0,-.005,0]} receiveShadow><boxGeometry args={[2.2,.08,1.1]}/><meshStandardMaterial color="#9b9f9b" metalness={.8} roughness={.45}/></mesh>
+      <mesh rotation={[-Math.PI/2,0,reverse ? Math.PI/2 : -Math.PI/2]} position={[0,.041,reverse ? -.2 : .2]}><circleGeometry args={[.2,3]}/><meshBasicMaterial color={reverse?'#bd7149':'#417964'} side={THREE.DoubleSide}/></mesh>
+      <mesh position={[0,.044,reverse ? -.08 : .08]}><boxGeometry args={[.055,.014,.27]}/><meshBasicMaterial color={reverse?'#bd7149':'#417964'}/></mesh>
+    </group>)}
     <mesh position={[0, 2.38, 0]} rotation={[-Math.atan(5/8), 0, 0]}><boxGeometry args={[2.2, 0.18, Math.hypot(5,8)]} /><meshStandardMaterial color="#747a79" metalness={0.85} roughness={0.3} /></mesh>
     <instancedMesh ref={steps} args={[undefined,undefined,26]} frustumCulled={false} receiveShadow><boxGeometry args={[1.86,.11,.33]}/><meshStandardMaterial color="#8b9393" metalness={.85} roughness={.34}/></instancedMesh>
     {[-1.05,1.05].map(side=><group key={side}>
@@ -143,12 +149,12 @@ function CoinPickup({ id, collected, onCollect }: { id: string; collected: boole
   </group>
 }
 
-export function Mall({ interior, onProduct, detailed, floor: currentFloor, selectedStore, onSelectStore, collectedCoinIds, onCollectCoin, storefronts = {}, products = [], promoSlots = [] }: { interior:string|null; onProduct:(product:Product)=>void; detailed: boolean; floor: number; selectedStore: string | null; onSelectStore: (id: string) => void; collectedCoinIds: string[]; onCollectCoin: (id: string) => void; storefronts?: Record<string, StorefrontData>; products?: Product[]; promoSlots?: {slot_key: 'atrium'|'escalator'; store_id: string|null}[] }) {
+export function Mall({ interior, onProduct, detailed, floor: currentFloor, transitFloor = null, selectedStore, onSelectStore, collectedCoinIds, onCollectCoin, storefronts = {}, products = [], promoSlots = [] }: { interior:string|null; transitFloor?:number|null; onProduct:(product:Product)=>void; detailed: boolean; floor: number; selectedStore: string | null; onSelectStore: (id: string) => void; collectedCoinIds: string[]; onCollectCoin: (id: string) => void; storefronts?: Record<string, StorefrontData>; products?: Product[]; promoSlots?: {slot_key: 'atrium'|'escalator'; store_id: string|null}[] }) {
   const floors = useMemo(() => Array.from({ length: 5 }, (_, i) => i), [])
   return <>
     <color attach="background" args={['#e8e1d6']} /><fog attach="fog" args={['#e8e1d6', 42, 105]} />
     <hemisphereLight args={['#edf2fa','#9c866f',.9]}/><directionalLight castShadow position={[-16,32,14]} intensity={2.2} color="#fff0db" shadow-mapSize={[1024,1024]} shadow-camera-left={-26} shadow-camera-right={26} shadow-camera-top={26} shadow-camera-bottom={-26} shadow-camera-far={85} shadow-normalBias={.035}/>
-    {floors.filter(floor => Math.abs(floor-currentFloor) <= (detailed ? 1 : 0)).map((floor) => <group key={floor} position={[0, floor * floorHeight, 0]}>
+    {floors.filter(floor => Math.abs(floor-currentFloor) <= (detailed ? 1 : 0) || floor===transitFloor).map((floor) => <group key={floor} position={[0, floor * floorHeight, 0]}>
       <GalleryFloor upper={floor>0}/>
       <Text font="/fonts/cormorant-garamond-latin-500-normal.woff" position={[-20.5, 2.6, -21.5]} fontSize={0.4} color="#544b3c" anchorX="left" anchorY="middle">{`ORBIT  /  LEVEL 0${floor + 1}`}</Text>
       {stores.filter((store) => store.floor === floor + 1).map((store) => <Storefront key={store.id} visualDetail={floor === currentFloor} store={store} storefront={storefronts[store.id]} product={detailed ? products.find((item) => item.storeId === store.id && !item.isDemo) : undefined} displayProducts={interior===store.id ? (products.some(p=>p.storeId===store.id&&!p.isDemo)?products.filter(p=>p.storeId===store.id&&!p.isDemo):storefronts[store.id]?.ownerId?[]:demoAssortment(store.id)) : []} onProduct={onProduct} active={selectedStore === store.id} onSelect={() => onSelectStore(store.id)} />)}
@@ -156,7 +162,7 @@ export function Mall({ interior, onProduct, detailed, floor: currentFloor, selec
       {floor < 4 && <><Escalator position={[-2, 0, 9]} /><Escalator position={[1, 0, 9]} reverse /><mesh position={[-14, 1.4, -4]}><boxGeometry args={[2.5, 2.8, 2.5]} /><meshStandardMaterial color="#7da1bb" metalness={0.75} roughness={0.2} transparent opacity={0.65} /></mesh></>}
     </group>)}
     {(['atrium','escalator'] as const).map((slot) => { const placement=promoSlots.find((item)=>item.slot_key===slot); const store=stores.find((item)=>item.id===placement?.store_id); return <PromoStand key={slot} store={store} slot={slot}/> })}
-    {!detailed && currentFloor>0 && <group position={[0,(currentFloor-1)*floorHeight,0]}><Escalator position={[-2,0,9]}/><Escalator position={[1,0,9]}/></group>}
+    {!detailed && currentFloor>0 && transitFloor!==currentFloor-1 && <group position={[0,(currentFloor-1)*floorHeight,0]}><Escalator position={[-2,0,9]}/><Escalator position={[1,0,9]} reverse/></group>}
     <RepeatedColumns />
     {Array.from({length:9},(_,i)=><mesh key={'cross-'+i} position={[0,24.9,(i-4)*6]}><boxGeometry args={[48,.18,.08]}/><meshStandardMaterial color="#d3ccbe" roughness={.3} metalness={.5}/></mesh>)}
     {Array.from({length:13},(_,i)=><mesh key={i} position={[(i-6)*4,25,0]}><boxGeometry args={[.18,.32,48]}/><meshStandardMaterial color="#ac9b86"/></mesh>)}
@@ -164,7 +170,7 @@ export function Mall({ interior, onProduct, detailed, floor: currentFloor, selec
   </>
 }
 
-export function Avatar({ character, input, yaw, pitch, firstPerson, entry, floor, onFloor, onInterior, onNearStore, onPosition }: { pitch:number;firstPerson:boolean;entry:{id:string;exit:boolean;key:number}|null;onInterior:(id:string|null)=>void; onFloor: (floor:number)=>void; character: string | null; input: { x: number; y: number }; yaw: number; floor: number; onNearStore: (id: string) => void; onPosition: (x: number, z: number) => void }) {
+export function Avatar({ character, input, yaw, pitch, firstPerson, entry, floor, onFloor, onTransit, onInterior, onNearStore, onPosition }: { pitch:number;firstPerson:boolean;entry:{id:string;exit:boolean;key:number}|null;onTransit?:(floor:number|null)=>void;onInterior:(id:string|null)=>void; onFloor: (floor:number)=>void; character: string | null; input: { x: number; y: number }; yaw: number; floor: number; onNearStore: (id: string) => void; onPosition: (x: number, z: number) => void }) {
   const ref = useRef<THREE.Group>(null!)
   const walkModel=useRef<THREE.Group>(null!)
   const motion=useRef({speed:0,distance:0})
@@ -173,6 +179,7 @@ export function Avatar({ character, input, yaw, pitch, firstPerson, entry, floor
   const cameraTarget=useMemo(()=>new THREE.Vector3(),[])
   const lookTarget=useMemo(()=>new THREE.Vector3(),[])
   const direction=useMemo(()=>new THREE.Vector3(),[])
+  const arrivedFloor=useRef<number|null>(null)
   useEffect(()=>{
     if(!entry||!ref.current) return
     const store=stores.find(item=>item.id===entry.id)
@@ -181,16 +188,19 @@ export function Avatar({ character, input, yaw, pitch, firstPerson, entry, floor
     ref.current.position.set(store.position[0]+Math.sin(angle)*z,(store.floor-1)*floorHeight,store.position[2]+Math.cos(angle)*z)
     velocity.current.set(0,0,0)
     transfer.current=null
+    arrivedFloor.current=null
+    onTransit?.(null)
   },[entry])
 
-  const transfer=useRef<{from:number;to:number;progress:number;x:number;start:number;end:number}|null>(null)
-  const cooldown=useRef(0)
+  const transfer=useRef<EscalatorRide|null>(null)
   const velocity=useRef(new THREE.Vector3())
   const lastNearStore = useRef<string | null>(null)
   useEffect(() => {
-    if(ref.current && !canWalk(ref.current.position.x,ref.current.position.z,floor)) ref.current.position.set(0,floor*floorHeight,2)
+    if(arrivedFloor.current===floor) arrivedFloor.current=null
+    if(ref.current && !transfer.current && !canWalk(ref.current.position.x,ref.current.position.z,floor)) ref.current.position.set(0,floor*floorHeight,2)
   },[floor])
   useFrame((state, dt) => {
+    const walkingFloor=arrivedFloor.current??floor
     const keys = (window as any).__mallKeys ?? {}
     const forward = input.y + (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0)
     const sideways = input.x + (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0)
@@ -201,40 +211,45 @@ export function Avatar({ character, input, yaw, pitch, firstPerson, entry, floor
     if (ref.current) {
       const position = ref.current.position
       const previousX=position.x, previousZ=position.z
+      const beltDt=Math.min(dt,.1)
       dt=Math.min(dt,.05)
+      const intentX=dir.x,intentZ=dir.z
       const desired=dir.multiplyScalar(2.8)
       velocity.current.lerp(desired,1-Math.exp(-dt*14))
+      let riding=!!transfer.current,walkingOnBelt=0
+      if(!transfer.current) {
+        const ride=boardEscalator(position.x,position.z,walkingFloor,intentZ)
+        if(ride) { transfer.current=ride; riding=true; velocity.current.set(0,0,0); onTransit?.(ride.targetFloor) }
+      }
       if(transfer.current) {
-        const ride=transfer.current
-        ride.progress=Math.min(1,ride.progress+dt/2.8)
-        position.set(ride.x,(ride.from+(ride.to-ride.from)*ride.progress)*floorHeight,THREE.MathUtils.lerp(ride.start,ride.end,ride.progress))
-        if(ride.progress===1) { onFloor(ride.to); transfer.current=null; cooldown.current=2 }
-      } else {
-        cooldown.current=Math.max(0,cooldown.current-dt)
-        const next=movePosition(position.x,position.z,velocity.current.x*dt,velocity.current.z*dt,floor)
-        position.set(next.x,floor*floorHeight,next.z)
-        if(cooldown.current===0) {
-          if(floor<4 && Math.abs(position.x+2)<.65 && Math.abs(position.z-4.7)<.7)
-            transfer.current={from:floor,to:floor+1,progress:0,x:-2,start:5,end:13.7}
-          if(floor>0 && Math.abs(position.x-1)<.65 && Math.abs(position.z-13.7)<.7)
-            transfer.current={from:floor,to:floor-1,progress:0,x:1,start:13,end:4.3}
+        const result=advanceEscalator(transfer.current,beltDt,intentX,intentZ)
+        transfer.current=result.ride
+        position.set(result.x,result.y,result.z)
+        walkingOnBelt=result.walking
+        const angle=result.ride.direction===1?0:Math.PI
+        ref.current.rotation.y+=Math.atan2(Math.sin(angle-ref.current.rotation.y),Math.cos(angle-ref.current.rotation.y))*(1-Math.exp(-dt*7))
+        if(result.done) {
+          arrivedFloor.current=result.ride.targetFloor; onFloor(result.ride.targetFloor); transfer.current=null; velocity.current.set(0,0,0); onTransit?.(null)
         }
+      } else {
+        const next=movePosition(position.x,position.z,velocity.current.x*dt,velocity.current.z*dt,walkingFloor)
+        position.set(next.x,walkingFloor*floorHeight,next.z)
       }
       const distance=Math.hypot(position.x-previousX,position.z-previousZ)
-      motion.current.speed=transfer.current?0:distance/Math.max(dt,.001)
-      motion.current.distance+=transfer.current?0:distance
+      motion.current.speed=riding?walkingOnBelt:distance/Math.max(dt,.001)
+      motion.current.distance+=riding?walkingOnBelt*beltDt:distance
       if(walkModel.current) walkModel.current.visible=!firstPerson
       onPosition(ref.current.position.x, ref.current.position.z)
-      if (motion.current.speed > .05) ref.current.rotation.y += Math.atan2(Math.sin(Math.atan2(velocity.current.x,velocity.current.z)-ref.current.rotation.y),Math.cos(Math.atan2(velocity.current.x,velocity.current.z)-ref.current.rotation.y))*(1-Math.exp(-dt*12))
-      const inside=interiorStore(position.x,position.z,floor)
+      if (!riding && motion.current.speed > .05) ref.current.rotation.y += Math.atan2(Math.sin(Math.atan2(velocity.current.x,velocity.current.z)-ref.current.rotation.y),Math.cos(Math.atan2(velocity.current.x,velocity.current.z)-ref.current.rotation.y))*(1-Math.exp(-dt*12))
+      const inside=interiorStore(position.x,position.z,walkingFloor)
       if(lastInterior.current!== (inside?.id??null)) {
         lastInterior.current=inside?.id??null
         onInterior(lastInterior.current)
       }
-      const preferred=inside?3.8:5.2
+      const preferred=riding?2.4:inside?3.8:5.2
       let clearance=preferred
       for(let distance=.25;distance<=preferred;distance+=.12) {
-        if(!cameraClear(position.x+Math.sin(yaw)*distance,position.z+Math.cos(yaw)*distance,floor)) {
+        if(!cameraClear(position.x+Math.sin(yaw)*distance,position.z+Math.cos(yaw)*distance,walkingFloor)) {
           clearance=Math.max(.25,distance-.24)
           break
         }
@@ -246,16 +261,16 @@ export function Avatar({ character, input, yaw, pitch, firstPerson, entry, floor
         cameraTarget.set(position.x,eye,position.z)
         lookTarget.set(position.x-Math.sin(yaw)*4,eye+pitch*3,position.z-Math.cos(yaw)*4)
       } else {
-        cameraTarget.set(position.x+Math.sin(yaw)*boomLength.current,eye+.65-pitch,position.z+Math.cos(yaw)*boomLength.current)
+        cameraTarget.set(position.x+Math.sin(yaw)*boomLength.current,eye+(riding?.9:.65)-(riding?pitch*.3:pitch),position.z+Math.cos(yaw)*boomLength.current)
         lookTarget.set(position.x,eye-.5+pitch*.5,position.z)
       }
       // Resolve wall avoidance immediately. Smooth outward movement avoids zoom jumps.
-      if(clearance<preferred || firstPerson) state.camera.position.copy(cameraTarget)
+      if(clearance<preferred || firstPerson || riding) state.camera.position.copy(cameraTarget)
       else state.camera.position.lerp(cameraTarget,1-Math.exp(-dt*12))
       state.camera.lookAt(lookTarget)
       let nearest: string | null = null, nearestDistance = Infinity
       for (const store of stores) {
-        if (store.floor !== floor + 1) continue
+        if (store.floor !== walkingFloor + 1) continue
         const point=localPoint(store,position.x,position.z)
         const distance = Math.hypot(store.position[0] - ref.current.position.x, store.position[2] - ref.current.position.z)
         if (Math.abs(point.x)<3.4 && point.z<2.2 && distance < nearestDistance) { nearest = store.id; nearestDistance = distance }
