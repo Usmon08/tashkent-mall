@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { Html, Text } from '@react-three/drei'
 import { ErrorBoundary } from './ErrorBoundary'
 import ProductModel from './ProductModel'
-import { modelLink, productImages } from './productMedia'
+import { modelLink, productImages, productPrice } from './productMedia'
 import type { Product } from './catalog'
 export { modelLink, orderLink } from './productMedia'
 
@@ -47,7 +47,7 @@ export function ShelfProducts({products,onSelect}:{products:Product[];category?:
       onClick={event=>{event.stopPropagation();onSelect(product)}}>
       <ProductPresentation product={product}/>
       <Text font="/fonts/cormorant-garamond-latin-500-normal.woff" position={[0,-.1,.035]} fontSize={.09} maxWidth={.69} color="#2c241c">{product.name}</Text>
-      <Text font="/fonts/cormorant-garamond-latin-500-normal.woff" position={[0,-.2,.035]} fontSize={.06} maxWidth={.69} color="#6b5b45">{product.price.toLocaleString('uz-UZ')} {product.currency==='UZS'?'so‘m':'COIN'}</Text>
+      <Text font="/fonts/cormorant-garamond-latin-500-normal.woff" position={[0,-.2,.035]} fontSize={.06} maxWidth={.69} color="#6b5b45">{productPrice(product)}</Text>
     </group>
   })}</>
 }
