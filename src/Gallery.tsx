@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { escalator } from './escalators'
 
 let woodGrain: THREE.CanvasTexture | undefined
 export function useWoodGrain() {
@@ -129,8 +130,18 @@ export function GalleryFloor({ upper }: { upper: boolean }) {
   }, [])
   useEffect(() => () => stone.dispose(), [stone])
   // A wide central bridge keeps the spawn, coins and promotion stand accessible.
-  const spans = upper ? [[0,-16,48,16],[0,16,48,16],[-18,0,12,16],[18,0,12,16],[0,0,8,16]] : [[0,0,48,48]]
+  const left=escalator.openingLeft,right=escalator.openingRight,end=escalator.openingEnd
+  const spans = upper ? [
+    [0,-16,48,16], [0,(24+end)/2,48,24-end],
+    [(-24+left)/2,(8+end)/2,24+left,end-8],[(24+right)/2,(8+end)/2,24-right,end-8],
+    [-18,0,12,16],[18,0,12,16],[0,-1.5,10,13],
+    [(-5+left)/2,6.5,left+5,3],[(5+right)/2,6.5,5-right,3],
+  ] : [[0,0,48,48]]
   return <>
+    {upper && [left,right].map(x=><group key={'shaft-'+x} position={[x,0,(5+end)/2]}>
+      <mesh position={[0,.5,0]}><boxGeometry args={[.05,1,end-5]}/><meshPhysicalMaterial color="#d1e5e2" transparent opacity={.22} roughness={.08} depthWrite={false}/></mesh>
+      <mesh position={[0,1.04,0]}><boxGeometry args={[.075,.065,end-5]}/><meshStandardMaterial color="#a99b80" metalness={.8} roughness={.25}/></mesh>
+    </group>)}
     {spans.map(([x,z,w,d]) => <mesh key={x+','+z} position={[x,-.18,z]} receiveShadow>
       <boxGeometry args={[w,.36,d]}/><meshStandardMaterial color="#c0ae98" roughness={.46}/>
       <mesh rotation={[-Math.PI/2,0,0]} position={[0,.182,0]} scale={[w,d,1]}>
@@ -146,7 +157,7 @@ export function GalleryFloor({ upper }: { upper: boolean }) {
       <mesh key={x+','+z} position={[x,-.366,z]} rotation={[Math.PI/2,0,0]}>
         <planeGeometry args={[8,.09]}/><meshBasicMaterial color="#fff3ca"/>
       </mesh>))}
-    {upper && [-8,8].flatMap(x => [[x,-8,8,.07],[x,8,8,.07],[x-4,0,.07,16],[x+4,0,.07,16]].map(([cx,z,w,d]) =>
+    {upper && [-8.5,8.5].flatMap(x => [[x,-8,7,.07],[x,8,7,.07],[x-3.5,0,.07,16],[x+3.5,0,.07,16]].map(([cx,z,w,d]) =>
       <group key={cx+','+z} position={[cx,0,z]}>
         <mesh position={[0,.52,0]}><boxGeometry args={[w,1,d]}/><meshPhysicalMaterial color="#d1e5e2" transparent opacity={.2} roughness={.06} metalness={.12} envMapIntensity={1.2} depthWrite={false}/></mesh>
         <mesh position={[0,1.04,0]}><boxGeometry args={[w,.055,d]}/><meshStandardMaterial color="#a99b80" metalness={.85} roughness={.23}/></mesh>
