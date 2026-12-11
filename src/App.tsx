@@ -1,13 +1,14 @@
+import { useSamsungCatalog } from './useSamsungCatalog'
 import { rotationFor } from './navigation'
-import { modelLink, orderLink, productImages } from './productMedia'
+import { modelLink, orderLink, productImages, productPrice } from './productMedia'
 import UserAccess from './UserAccess'
 import { ErrorBoundary } from './ErrorBoundary'
 import type { SceneQuality } from './MallCanvas'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { MessageCircle, Menu, BadgeCheck, Coins, ExternalLink, MapPin, MoveUpRight, Plus, Search, Share2, ShoppingBag, Sparkles, Store as StoreIcon, Trash2, UserRound, X } from 'lucide-react'
-import { demoAssortment, cosmetics, Product, tasks } from './catalog'
-import { MallProvider, useMallStore } from './MallStore'
+import { cosmetics, Product, tasks } from './catalog'
+import { MallProvider, useMallStore, useMallStores } from './MallStore'
 import { supabase, telegramChannelUrl } from './lib/supabase'
 import { floorHeight, stores } from './types'
 import { useMallPresence } from './useMallPresence'
@@ -36,23 +37,34 @@ function Joystick({ onMove }: { onMove: (x: number, y: number) => void }) {
 }
 
 function StoreModal({ storeId, currentFloor, onClose, onManage, onEnter, onInspect }: { storeId: string; currentFloor:number; onClose: () => void; onManage: () => void; onEnter:()=>void; onInspect:(product:Product)=>void }) {
+  const stores=useMallStores()
   const mall = useMallStore(), { products, ownedStoreIds, claimedStoreIds } = mall
   const [contact, setContact] = useState(''), [feedback, setFeedback] = useState(''), [busy, setBusy] = useState(false)
   const store = stores.find((item) => item.id === storeId)
   const storefront = mall.storefronts[storeId]
   const request = mall.paymentRequests.find((item) => item.target_id === storeId && item.status === 'pending')
   const realProducts = products.filter(product => product.storeId === storeId && !product.isDemo)
-  const list = realProducts.length ? realProducts : storefront?.ownerId ? [] : demoAssortment(storeId)
+  const catalog=useSamsungCatalog(store?.brandId==='samsung')
+  const [query,setQuery]=useState(''), [category,setCategory]=useState(''), [page,setPage]=useState(0)
+  const list=store?.brandId==='samsung'?(catalog.snapshot?.products??[]):realProducts
+  const categories=[...new Set(list.map(p=>p.catalogSource?.category).filter((c):c is string=>!!c))]
+  const filtered=list.filter(p=>(!category||p.catalogSource?.category===category)&&
+    (p.name+' '+p.description).toLocaleLowerCase().includes(query.toLocaleLowerCase()))
+  const pageCount=Math.max(1,Math.ceil(filtered.length/24)), currentPage=Math.min(page,pageCount-1)
   if (!store) return null
   const share = async () => { const url = `${location.origin}${location.pathname}?store=${encodeURIComponent(storeId)}`; const text = `${store.name} — ORBIT Virtual Mall'dagi do‘kon`; if (navigator.share) await navigator.share({ title: store.name, text, url }); else { await navigator.clipboard.writeText(`${text}\n${url}`); setFeedback('Do‘kon havolasi nusxalandi.') } }
   return <Modal onClose={onClose} className="store-modal">
     <div className="modal-kicker"><span className="store-swatch" style={{ background: storefront?.bannerColor ?? store.color }}/>{store.category} · {store.floor}-QAVAT</div>
-    <div className="modal-title-row"><div><h2>{store.name}</h2><p>{claimedStoreIds.includes(storeId) ? 'Band qilingan do‘kon' : storefront?.listingStatus === 'rent' ? 'IJARAGA BERILADI' : storefront?.listingStatus === 'unlisted' ? 'Hozir taklif qilinmaydi' : 'SOTILADI · Do‘kon vitrinasidagi mahsulotlar'}</p></div><div className="modal-actions"><button className="soft-button" onClick={() => void share()}><Share2 size={13}/> Ulashish</button>{ownedStoreIds.includes(storeId) && <button className="soft-button" onClick={onManage}>Boshqarish</button>}</div></div>
+    <div className="modal-title-row"><div><h2>{store.name}</h2><p>{store.brandId ? 'Mustaqil virtual ko‘rgazma · Rasmiy vakolatxona emas' : claimedStoreIds.includes(storeId) ? 'Band qilingan do‘kon' : storefront?.listingStatus === 'rent' ? 'IJARAGA BERILADI' : storefront?.listingStatus === 'unlisted' ? 'Hozir taklif qilinmaydi' : 'SOTILADI · Do‘kon vitrinasidagi mahsulotlar'}</p></div><div className="modal-actions"><button className="soft-button" onClick={() => void share()}><Share2 size={13}/> Ulashish</button>{ownedStoreIds.includes(storeId) && <button className="soft-button" onClick={onManage}>Boshqarish</button>}</div></div>
     <button className="primary-button enter-store-button" disabled={store.floor!==currentFloor+1} onClick={onEnter}>{store.floor===currentFloor+1?'Do‘kon ichiga 3D kirish':`Avval eskalator orqali ${store.floor}-qavatga o‘ting`}</button>
     {storefront?.description && <p className="store-description">{storefront.description}</p>}
-    {!claimedStoreIds.includes(storeId) && storefront?.listingStatus !== 'unlisted' && <div className="listing-panel"><b>{storefront?.listingStatus === 'rent' ? 'Ijara taklifi' : 'Joy sotiladi'}</b><span>{storefront?.listingPrice != null ? `${Number(storefront.listingPrice).toLocaleString('uz-UZ')} ${storefront.listingCurrency}` : 'Narx kelishiladi'} · {store.floor}-qavat</span><label>Aloqa uchun Telegram / telefon<input value={contact} onChange={(e) => setContact(e.target.value)} placeholder="@username yoki +998..."/></label><button disabled={busy || !!request || mall.syncMode !== 'online'} className="primary-button" onClick={async () => { setBusy(true); try { await mall.requestPayment('store', storeId, storefront?.listingPrice ?? 80, storefront?.listingPrice != null ? (storefront.listingCurrency ?? 'UZS') : 'COIN', 'manual', contact); setFeedback('So‘rovingiz pending holatida saqlandi. Admin bilan bog‘lanish uchun aloqa ma’lumotingiz yuborildi.') } catch (error) { setFeedback(error instanceof Error ? error.message : 'So‘rov yuborilmadi.') } finally { setBusy(false) } }}>{request ? 'So‘rov pending' : 'Sotib olish / ijaraga so‘rash'}</button>{feedback && <small>{feedback}</small>}</div>}
+    {!claimedStoreIds.includes(storeId) && storefront?.listingStatus !== 'unlisted' && <details className="virtual-slot-offer"><summary>ORBIT ichida virtual joy band qilish</summary><div className="listing-panel"><b>{storefront?.listingStatus === 'rent' ? 'ORBIT virtual joyi ijarasi' : 'ORBIT virtual joyi sotiladi'}</b><small>Virtual joyni band qilish brend vakolatxonasi yoki brendga egalik huquqini bermaydi.</small><span>{storefront?.listingPrice != null ? `${Number(storefront.listingPrice).toLocaleString('uz-UZ')} ${storefront.listingCurrency}` : 'Narx kelishiladi'} · {store.floor}-qavat</span><label>Aloqa uchun Telegram / telefon<input value={contact} onChange={(e) => setContact(e.target.value)} placeholder="@username yoki +998..."/></label><button disabled={busy || !!request || mall.syncMode !== 'online'} className="primary-button" onClick={async () => { setBusy(true); try { await mall.requestPayment('store', storeId, storefront?.listingPrice ?? 80, storefront?.listingPrice != null ? (storefront.listingCurrency ?? 'UZS') : 'COIN', 'manual', contact); setFeedback('So‘rovingiz pending holatida saqlandi. Admin bilan bog‘lanish uchun aloqa ma’lumotingiz yuborildi.') } catch (error) { setFeedback(error instanceof Error ? error.message : 'So‘rov yuborilmadi.') } finally { setBusy(false) } }}>{request ? 'So‘rov pending' : 'Sotib olish / ijaraga so‘rash'}</button>{feedback && <small>{feedback}</small>}</div></details>}
     {(storefront?.socialLink || storefront?.contactLink) && <div className="store-links">{storefront.socialLink && <a href={storefront.socialLink} target="_blank" rel="noreferrer">Ijtimoiy tarmoq <ExternalLink size={12}/></a>}{storefront.contactLink && <a href={storefront.contactLink} target="_blank" rel="noreferrer">Bog‘lanish <ExternalLink size={12}/></a>}</div>}
-    {list.length ? <div className="product-grid">{list.map((product) => <ProductCard key={product.id} product={product} onInspect={()=>onInspect(product)}/>)}</div> : <div className="empty-state"><ShoppingBag size={22}/><b>Hozircha mahsulot yo‘q</b><span>Do‘kon egasi mahsulot qo‘shishi mumkin.</span></div>}
+    {store.brandId==='samsung' && <div className="brand-catalog-info"><b>Samsung · O‘zbekiston katalogi</b><p>{catalog.snapshot?`${list.length} model varianti · ${catalog.snapshot.categories.length} bo‘lim · Yangilangan: ${new Date(catalog.snapshot.fetchedAt).toLocaleDateString('uz-UZ')}`:'Rasmiy katalog yuklanmoqda…'}</p><p>Bu katalog nusxasi. Narx, mavjudlik va sotuv shartlarini Samsung saytida tekshiring.</p><a href="https://www.samsung.com/uz_uz/" target="_blank" rel="noreferrer">Samsung O‘zbekiston saytini ochish ↗</a>{catalog.error&&<p role="alert">{catalog.error} <button className="soft-button" onClick={catalog.retry}>Qayta urinish</button></p>}</div>}
+    {list.length>0&&<div className="catalog-controls"><label>Mahsulot qidirish<input value={query} placeholder="Nom yoki model kodi" onChange={e=>{setQuery(e.target.value);setPage(0)}}/></label><label>Bo‘lim<select value={category} onChange={e=>{setCategory(e.target.value);setPage(0)}}><option value="">Barcha bo‘limlar</option>{categories.map(c=><option key={c}>{c}</option>)}</select></label><span>{filtered.length} natija</span></div>}
+    {list.length ? <div className="product-grid">{filtered.slice(currentPage*24,(currentPage+1)*24).map((product) => <ProductCard key={product.id} product={product} onInspect={()=>onInspect(product)}/>)}</div> : <div className="empty-state"><ShoppingBag size={22}/><b>Hozircha mahsulot yo‘q</b><span>{store.brandId==='samsung'?(catalog.loading?'Katalog yuklanmoqda…':catalog.error||'Katalogda mahsulot topilmadi.'):store.brandId?'Bu brend katalogi hali ulanmagan.':'Do‘kon egasi mahsulot qo‘shishi mumkin.'}</span></div>}
+    {filtered.length===0&&list.length>0&&<p className="quiet-text">Mos mahsulot topilmadi.</p>}
+    {pageCount>1&&<nav className="catalog-pagination" aria-label="Katalog sahifalari"><button className="soft-button" disabled={currentPage===0} onClick={()=>setPage(currentPage-1)}>Oldingi</button><span>{currentPage+1} / {pageCount}</span><button className="soft-button" disabled={currentPage+1>=pageCount} onClick={()=>setPage(currentPage+1)}>Keyingi</button></nav>}
   </Modal>
 }
 
@@ -61,10 +73,10 @@ function ProductCard({ product, onInspect }: { product: Product; onInspect?:()=>
   const [image, setImage] = useState(0)
   const [failedImage,setFailedImage]=useState<string|null>(null)
   const gallery = productImages(product), currentImage=gallery.length?gallery[image%gallery.length]:undefined
-  const discount = product.discountPercent ?? 0, discounted = Math.round(product.price * (100 - discount) / 100)
+  const discount = product.priceKnown===false?0:product.discountPercent ?? 0
   const href = orderLink(product)
-  return <article className="product-card"><div className="product-image">{currentImage&&failedImage!==currentImage?<img src={currentImage} alt={product.name} loading="lazy" onError={()=>setFailedImage(currentImage)}/>:<div className="product-image-empty">{currentImage?'Rasm ochilmadi':'Rasm kiritilmagan'}</div>}{discount > 0 && <span className="discount-tag">-{discount}%</span>}<span>{product.currency === 'COIN' ? 'COIN' : 'SO‘M'}</span>{gallery.length > 1 && <button className="gallery-next" onClick={() => setImage((image + 1) % gallery.length)} aria-label="Keyingi rasm">›</button>}</div>
-    <div className="product-info"><h3>{product.name}</h3><p>{product.description}</p><strong>{discount > 0 && <del>{product.price.toLocaleString('uz-UZ')}</del>} {discounted.toLocaleString('uz-UZ')} {product.currency === 'COIN' ? 'COIN' : 'so‘m'}</strong>{onInspect && <button className="soft-button" onClick={onInspect}>{modelLink(product)?'3D ko‘rish':'Rasmni ko‘rish'}</button>}{!href ? <span className="demo-note">{product.isDemo?'DEMO · Buyurtma qabul qilinmaydi':'Sotuvchi buyurtma havolasini hali kiritmagan'}</span> : <a className="primary-button order-button" href={href} target="_blank" rel="noreferrer" onClick={() => { void mall.trackEvent(product.storeId, 'product_click', product.id); void mall.trackEvent(product.storeId, 'order_click', product.id) }}>Buyurtma berish <ExternalLink size={14}/></a>}</div>
+  return <article className="product-card"><div className="product-image">{currentImage&&failedImage!==currentImage?<img src={currentImage} alt={product.name} loading="lazy" onError={()=>setFailedImage(currentImage)}/>:<div className="product-image-empty">{currentImage?'Rasm ochilmadi':'Rasm kiritilmagan'}</div>}{discount > 0 && <span className="discount-tag">-{discount}%</span>}<span>{product.catalogSource?'SAMSUNG':product.currency === 'COIN' ? 'COIN' : 'SO‘M'}</span>{gallery.length > 1 && <button className="gallery-next" onClick={() => setImage((image + 1) % gallery.length)} aria-label="Keyingi rasm">›</button>}</div>
+    <div className="product-info"><h3>{product.name}</h3><p>{product.description}</p><strong>{discount > 0 && <del>{product.price.toLocaleString('uz-UZ')}</del>} {productPrice(product)}</strong>{onInspect && <button className="soft-button" onClick={onInspect}>{modelLink(product)?'3D ko‘rish':'Rasmni ko‘rish'}</button>}{!href ? <span className="demo-note">{product.isDemo?'DEMO · Buyurtma qabul qilinmaydi':'Sotuvchi buyurtma havolasini hali kiritmagan'}</span> : <a className="primary-button order-button" href={href} target="_blank" rel="noreferrer" onClick={() => { void mall.trackEvent(product.storeId, 'product_click', product.catalogSource?undefined:product.id); void mall.trackEvent(product.storeId, 'order_click', product.catalogSource?undefined:product.id) }}>{product.catalogSource?'Samsung’da ko‘rish':'Buyurtma berish'} <ExternalLink size={14}/></a>}</div>
   </article>
 }
 
@@ -110,19 +122,22 @@ function ProfileModal({ onClose }: { onClose: () => void }) {
 }
 
 function SearchModal({ onClose, onOpenStore, floor }: { onClose: () => void; onOpenStore: (id: string) => void; floor: number }) {
+  const stores=useMallStores()
   const mall = useMallStore(), [query, setQuery] = useState(''), [mineOnly, setMineOnly] = useState(false)
+  const samsung=useSamsungCatalog(stores.some(s=>s.brandId==='samsung'))
   const normalized = query.trim().toLocaleLowerCase()
   const floorStores = stores.filter((store) => store.floor === floor + 1 && (!mineOnly || mall.ownedStoreIds.includes(store.id)))
   const matchingStores = normalized ? stores.filter((store) => `${store.name} ${store.category}`.toLocaleLowerCase().includes(normalized)) : []
-  const matchingProducts = normalized ? mall.products.filter((item) => `${item.name} ${item.description}`.toLocaleLowerCase().includes(normalized)).slice(0, 12) : []
+  const matchingProducts = normalized ? [...mall.products.filter(p=>!p.isDemo),...(stores.some(s=>s.brandId==='samsung')?samsung.snapshot?.products??[]:[])].filter((item) => `${item.name} ${item.description}`.toLocaleLowerCase().includes(normalized)).slice(0, 12) : []
   return <Modal onClose={onClose} className="search-modal"><div className="modal-kicker"><Search size={15}/> QIDIRUV VA TEZKOR NAVIGATSIYA</div><h2>Do‘kon yoki mahsulot toping</h2>
-    <label className="search-input"><Search size={16}/><input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Masalan, NOVA yoki krossovka"/></label>
+    <label className="search-input"><Search size={16}/><input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Masalan, Samsung yoki Galaxy"/></label>
     <div className="search-filters"><button className={mineOnly ? 'active' : ''} onClick={() => setMineOnly((value) => !value)}>Mening do‘konlarim</button></div>
-    {!normalized ? <div className="search-results"><b>{mineOnly ? 'Siz band qilgan do‘konlar' : `${floor + 1}-qavatdagi do‘konlar`}</b>{floorStores.map((store) => <button key={store.id} className="search-result" onClick={() => onOpenStore(store.id)}><span className="store-swatch" style={{ background: mall.storefronts[store.id]?.bannerColor ?? store.color }}/><span><b>{store.name}</b><small>{mall.claimedStoreIds.includes(store.id) ? 'Band qilingan' : store.category}</small></span><MoveUpRight size={14}/></button>)}</div> : <div className="search-results"><b>Do‘konlar</b>{matchingStores.map((store) => <button key={store.id} className="search-result" onClick={() => { onOpenStore(store.id) }}><span className="store-swatch" style={{ background: mall.storefronts[store.id]?.bannerColor ?? store.color }}/><span><b>{store.name}</b><small>{store.floor}-qavat · {store.category}</small></span><MoveUpRight size={14}/></button>)}<b>Mahsulotlar</b>{matchingProducts.map((product) => { const store = stores.find((item) => item.id === product.storeId); return store ? <button key={product.id} className="search-result" onClick={() => { onOpenStore(store.id) }}><span className="product-result-thumb">{product.imageUrl && <img src={product.imageUrl} alt=""/>}</span><span><b>{product.name}</b><small>{store.name} · {product.price.toLocaleString('uz-UZ')} {product.currency}</small></span><MoveUpRight size={14}/></button> : null })}{matchingStores.length + matchingProducts.length === 0 && <p className="quiet-text">Mos natija topilmadi.</p>}</div>}
+    {!normalized ? <div className="search-results"><b>{mineOnly ? 'Siz band qilgan do‘konlar' : `${floor + 1}-qavatdagi do‘konlar`}</b>{floorStores.map((store) => <button key={store.id} className="search-result" onClick={() => onOpenStore(store.id)}><span className="store-swatch" style={{ background: mall.storefronts[store.id]?.bannerColor ?? store.color }}/><span><b>{store.name}</b><small>{mall.claimedStoreIds.includes(store.id) ? 'Band qilingan' : store.category}</small></span><MoveUpRight size={14}/></button>)}</div> : <div className="search-results"><b>Do‘konlar</b>{matchingStores.map((store) => <button key={store.id} className="search-result" onClick={() => { onOpenStore(store.id) }}><span className="store-swatch" style={{ background: mall.storefronts[store.id]?.bannerColor ?? store.color }}/><span><b>{store.name}</b><small>{store.floor}-qavat · {store.category}</small></span><MoveUpRight size={14}/></button>)}<b>Mahsulotlar</b>{matchingProducts.map((product) => { const store = stores.find((item) => item.id === product.storeId); return store ? <button key={product.id} className="search-result" onClick={() => { onOpenStore(store.id) }}><span className="product-result-thumb">{product.imageUrl && <img src={product.imageUrl} alt=""/>}</span><span><b>{product.name}</b><small>{store.name} · {productPrice(product)}</small></span><MoveUpRight size={14}/></button> : null })}{matchingStores.length + matchingProducts.length === 0 && <p className="quiet-text">Mos natija topilmadi.</p>}</div>}
   </Modal>
 }
 
 function StatsModal({ onClose, storeId }: { onClose: () => void; storeId: string }) {
+  const stores=useMallStores()
   const [rows, setRows] = useState<{ store_visits: number; product_clicks: number; order_clicks: number; product_title: string | null; clicks: number }[]>([]), [error, setError] = useState('')
   useEffect(() => { let live = true; if (supabase) void supabase.rpc('get_my_store_analytics', { p_store_id: storeId }).then(({ data, error: rpcError }) => { if (!live) return; if (rpcError) setError(rpcError.message); else setRows(data ?? []) }); return () => { live = false } }, [storeId])
   const total = rows[0]
@@ -137,6 +152,7 @@ function ClaimCard({ store, onClaim }: { store: typeof stores[number]; onClaim: 
 }
 
 function AdminModal({ onClose, initialStoreId }: { onClose: () => void; initialStoreId: string | null }) {
+  const stores=useMallStores()
   const mall = useMallStore(), owned = stores.filter((store) => mall.ownedStoreIds.includes(store.id))
   const [storeId, setStoreId] = useState(initialStoreId && mall.ownedStoreIds.includes(initialStoreId) ? initialStoreId : owned[0]?.id ?? '')
   const [editing, setEditing] = useState<Product | null>(null)
@@ -181,6 +197,7 @@ function AdminModal({ onClose, initialStoreId }: { onClose: () => void; initialS
 }
 
 function MallExperience() {
+  const stores=useMallStores()
   const mall = useMallStore()
   const [pitch,setPitch]=useState(0)
   const [firstPerson,setFirstPerson]=useState(false)
@@ -231,7 +248,7 @@ function MallExperience() {
       const params = new URLSearchParams(location.search), linkedStore = params.get('store'), linkedProduct = params.get('product')
       const product = linkedProduct ? mall.products.find((item) => item.id === linkedProduct) : null
       const destination = linkedStore || product?.storeId
-      if (destination && stores.some((store) => store.id === destination)) { deepLinkHandled.current = true; setSelected(destination); setModal('store'); if (product) void mall.trackEvent(product.storeId, 'product_click', product.id) }
+      if (destination && stores.some((store) => store.id === destination)) { deepLinkHandled.current = true; setSelected(destination); setModal('store'); if (product) void mall.trackEvent(product.storeId, 'product_click', product.catalogSource?undefined:product.id) }
     }
     if (!referralHandled.current && mall.userId && mall.syncMode === 'online') {
       const params = new URLSearchParams(location.search)
