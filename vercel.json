@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": {
-      "codex/release-candidate": false
+      "codex/release-candidate": true
     }
   }
 }
