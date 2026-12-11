@@ -1,8 +1,9 @@
-import { ProductShape, ShelfProducts } from './StoreProducts'
+import { ProductPhoto, ProductPresentation, ShelfProducts } from './StoreProducts'
+import { productImages } from './productMedia'
 import { demoAssortment } from './catalog'
 import { canWalk, cameraClear, furniture, interiorStore, localPoint, movePosition, rotationFor } from './navigation'
 import { CharacterModel } from './CharacterModel'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Text } from '@react-three/drei'
 import * as THREE from 'three'
@@ -32,34 +33,19 @@ function RepeatedColumns() {
   </instancedMesh>
 }
 
-function ProductPoster({ product, color }: { product: Product; color: string }) {
-  const [texture, setTexture] = useState<THREE.Texture | null>(null)
-  useEffect(() => {
-    if (!product.imageUrl) return
-    const loader = new THREE.TextureLoader(); loader.crossOrigin = 'anonymous'
-    loader.load(product.imageUrl, (loaded) => { loaded.colorSpace = THREE.SRGBColorSpace; setTexture(loaded) }, undefined, () => undefined)
-    return () => { texture?.dispose() }
-  }, [product.imageUrl])
+function ProductPoster({ product }: { product: Product }) {
   return <group position={[-2.2, 1.25, 2.81]}>
-    <mesh><planeGeometry args={[1.25, 1.45]}/><meshBasicMaterial map={texture ?? undefined} color={texture ? '#ffffff' : color} /></mesh>
+    <ProductPhoto url={productImages(product)[0]} label={product.name} width={1.25} height={1.45}/>
     {product.discountPercent ? <><mesh position={[0.4, 0.53, 0.015]}><planeGeometry args={[0.62, 0.25]}/><meshBasicMaterial color="#d5405a"/></mesh><Text font="/fonts/cormorant-garamond-latin-500-normal.woff" position={[0.4,0.52,0.03]} fontSize={0.14} color="#fff" anchorX="center" anchorY="middle">-{product.discountPercent}%</Text></> : null}
     <mesh position={[0, -0.88, 0.01]}><planeGeometry args={[1.7, 0.3]}/><meshBasicMaterial color="#111a28"/></mesh>
     <Text font="/fonts/cormorant-garamond-latin-500-normal.woff" position={[0,-0.88,0.03]} fontSize={0.13} maxWidth={1.6} color="#fff" anchorX="center" anchorY="middle">{product.name.slice(0,22)}</Text>
   </group>
 }
 
-function WindowMerchandise({ category, color }: { category: string; color: string }) {
-  const fashion = ['Moda','Sport','Outdoor','Bolalar'].includes(category)
+function WindowMerchandise({ product }: { product?: Product }) {
   return <group>
     <mesh position={[0,.15,0]}><cylinderGeometry args={[.59,.61,.3,24]}/><meshStandardMaterial color="#e3dbcb" roughness={.35}/></mesh>
-    {fashion ? <group position={[0,.3,0]}>
-      <mesh position={[0,1.1,0]} scale={[1,1,.65]}><capsuleGeometry args={[.19,.3,5,16]}/><meshStandardMaterial color={color} roughness={.95}/></mesh>
-      <mesh position={[0,1.65,0]} scale={[.85,1.12,.9]}><sphereGeometry args={[.13,16,12]}/><meshStandardMaterial color="#e2dacb" roughness={.75}/></mesh>
-      {[-1,1].map(side=><group key={side}>
-        <mesh position={[side*.105,.46,0]}><capsuleGeometry args={[.073,.72,4,10]}/><meshStandardMaterial color="#423d36" roughness={.9}/></mesh>
-        <mesh position={[side*.24,1.05,0]} rotation={[0,0,side*.08]}><capsuleGeometry args={[.055,.43,4,10]}/><meshStandardMaterial color={color} roughness={.9}/></mesh>
-      </group>)}
-    </group> : <group position={[0,.8,0]} scale={2.3}><ProductShape category={category}/></group>}
+    {product?<group position={[0,.4,0]}><ProductPresentation product={product} size={1.35} loadModel={false}/></group>:<Text font="/fonts/cormorant-garamond-latin-500-normal.woff" position={[0,1,0]} maxWidth={1.5} fontSize={.16} color="#5e5142">Vitrina tayyorlanmoqda</Text>}
   </group>
 }
 
@@ -74,7 +60,7 @@ function Storefront({ store, active, visualDetail, storefront, product, displayP
     <mesh position={[0,3.98,0]}><boxGeometry args={[7.8,.12,5.3]}/><meshStandardMaterial color="#e8ddcc"/></mesh>
     <mesh position={[0,.015,0]} receiveShadow><boxGeometry args={[7.4,.025,5.1]}/><meshStandardMaterial map={wood} bumpMap={wood} bumpScale={.008} roughness={.42}/></mesh>
     {[-1,1].map(side=><group key={side}>
-      {visualDetail && <group position={[side*2.4,0,2.02]}><WindowMerchandise category={store.category} color={['Moda','Go‘zallik','Uy uchun'].includes(store.category)?'#a58f79':store.color}/></group>}
+      {visualDetail && <group position={[side*2.4,0,2.02]}><WindowMerchandise product={product??(!storefront?.ownerId?demoAssortment(store.id)[side<0?0:1]:undefined)}/></group>}
       <mesh position={[side*2.4,1.4,2.68]}><planeGeometry args={[2.6,2.8]}/><meshPhysicalMaterial color="#d8e6e3" transparent opacity={.16} roughness={.035} metalness={.1} envMapIntensity={1.3} side={THREE.DoubleSide} depthWrite={false}/></mesh>
       <mesh position={[side*2.4,2.83,2.05]}><boxGeometry args={[2.4,.035,.22]}/><meshStandardMaterial color="#fff0cf" emissive="#ffd399" emissiveIntensity={1.2} toneMapped={false}/></mesh>
     </group>)}
@@ -93,7 +79,7 @@ function Storefront({ store, active, visualDetail, storefront, product, displayP
     <Text font="/fonts/cormorant-garamond-latin-500-normal.woff" position={[0,3.45,2.84]} fontSize={.48} letterSpacing={.18} color="#fff1d6" anchorX="center" anchorY="middle">{store.name}</Text>
     <mesh position={[0,3.89,2.86]}><boxGeometry args={[7.5,.025,.035]}/><meshStandardMaterial color="#b5a17e" metalness={.8} roughness={.23}/></mesh>
     <ShelfProducts products={displayProducts} category={store.category} onSelect={onProduct}/>
-    {product && <ProductPoster product={product} color={store.color}/>}
+    {product && <ProductPoster product={product}/>}
   </group>
 }
 
@@ -157,7 +143,7 @@ export function Mall({ interior, onProduct, detailed, floor: currentFloor, trans
     {floors.filter(floor => Math.abs(floor-currentFloor) <= (detailed ? 1 : 0) || floor===transitFloor).map((floor) => <group key={floor} position={[0, floor * floorHeight, 0]}>
       <GalleryFloor upper={floor>0}/>
       <Text font="/fonts/cormorant-garamond-latin-500-normal.woff" position={[-20.5, 2.6, -21.5]} fontSize={0.4} color="#544b3c" anchorX="left" anchorY="middle">{`ORBIT  /  LEVEL 0${floor + 1}`}</Text>
-      {stores.filter((store) => store.floor === floor + 1).map((store) => <Storefront key={store.id} visualDetail={floor === currentFloor} store={store} storefront={storefronts[store.id]} product={detailed ? products.find((item) => item.storeId === store.id && !item.isDemo) : undefined} displayProducts={interior===store.id ? (products.some(p=>p.storeId===store.id&&!p.isDemo)?products.filter(p=>p.storeId===store.id&&!p.isDemo):storefronts[store.id]?.ownerId?[]:demoAssortment(store.id)) : []} onProduct={onProduct} active={selectedStore === store.id} onSelect={() => onSelectStore(store.id)} />)}
+      {stores.filter((store) => store.floor === floor + 1).map((store) => <Storefront key={store.id} visualDetail={floor === currentFloor} store={store} storefront={storefronts[store.id]} product={products.find((item) => item.storeId === store.id && !item.isDemo)} displayProducts={interior===store.id ? (products.some(p=>p.storeId===store.id&&!p.isDemo)?products.filter(p=>p.storeId===store.id&&!p.isDemo):storefronts[store.id]?.ownerId?[]:demoAssortment(store.id)) : []} onProduct={onProduct} active={selectedStore === store.id} onSelect={() => onSelectStore(store.id)} />)}
       {floor % 2 === 0 && <CoinPickup id={`hidden-coin-${floor + 1}`} collected={collectedCoinIds.includes(`hidden-coin-${floor + 1}`)} onCollect={onCollectCoin} />}
       {floor < 4 && <><Escalator position={[-2, 0, 9]} /><Escalator position={[1, 0, 9]} reverse /><mesh position={[-14, 1.4, -4]}><boxGeometry args={[2.5, 2.8, 2.5]} /><meshStandardMaterial color="#7da1bb" metalness={0.75} roughness={0.2} transparent opacity={0.65} /></mesh></>}
     </group>)}
@@ -311,4 +297,5 @@ export function RemoteAvatar({ player, reaction }: { player: MallPlayer; reactio
     {reaction && <Text font="/fonts/cormorant-garamond-latin-500-normal.woff" position={[0,3.65,0]} fontSize={0.62} color="#fff" anchorX="center" anchorY="middle">{reaction.emoji}</Text>}
   </group>
 }
+
 
