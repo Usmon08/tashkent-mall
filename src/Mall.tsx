@@ -1,6 +1,7 @@
 import { ProductPhoto, ProductPresentation, ShelfProducts } from './StoreProducts'
 import { productImages } from './productMedia'
-import { demoAssortment } from './catalog'
+import { presentStores } from './brands'
+import { useSamsungCatalog } from './useSamsungCatalog'
 import { canWalk, cameraClear, furniture, interiorStore, localPoint, movePosition, rotationFor } from './navigation'
 import { CharacterModel } from './CharacterModel'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
@@ -60,7 +61,7 @@ function Storefront({ store, active, visualDetail, storefront, product, displayP
     <mesh position={[0,3.98,0]}><boxGeometry args={[7.8,.12,5.3]}/><meshStandardMaterial color="#e8ddcc"/></mesh>
     <mesh position={[0,.015,0]} receiveShadow><boxGeometry args={[7.4,.025,5.1]}/><meshStandardMaterial map={wood} bumpMap={wood} bumpScale={.008} roughness={.42}/></mesh>
     {[-1,1].map(side=><group key={side}>
-      {visualDetail && <group position={[side*2.4,0,2.02]}><WindowMerchandise product={product??(!storefront?.ownerId?demoAssortment(store.id)[side<0?0:1]:undefined)}/></group>}
+      {visualDetail && <group position={[side*2.4,0,2.02]}><WindowMerchandise product={product}/></group>}
       <mesh position={[side*2.4,1.4,2.68]}><planeGeometry args={[2.6,2.8]}/><meshPhysicalMaterial color="#d8e6e3" transparent opacity={.16} roughness={.035} metalness={.1} envMapIntensity={1.3} side={THREE.DoubleSide} depthWrite={false}/></mesh>
       <mesh position={[side*2.4,2.83,2.05]}><boxGeometry args={[2.4,.035,.22]}/><meshStandardMaterial color="#fff0cf" emissive="#ffd399" emissiveIntensity={1.2} toneMapped={false}/></mesh>
     </group>)}
@@ -136,6 +137,9 @@ function CoinPickup({ id, collected, onCollect }: { id: string; collected: boole
 }
 
 export function Mall({ interior, onProduct, detailed, floor: currentFloor, transitFloor = null, selectedStore, onSelectStore, collectedCoinIds, onCollectCoin, storefronts = {}, products = [], promoSlots = [] }: { interior:string|null; transitFloor?:number|null; onProduct:(product:Product)=>void; detailed: boolean; floor: number; selectedStore: string | null; onSelectStore: (id: string) => void; collectedCoinIds: string[]; onCollectCoin: (id: string) => void; storefronts?: Record<string, StorefrontData>; products?: Product[]; promoSlots?: {slot_key: 'atrium'|'escalator'; store_id: string|null}[] }) {
+  const shownStores=useMemo(()=>presentStores(stores,storefronts,products),[storefronts,products])
+  const samsung=useSamsungCatalog(shownStores.some(s=>s.id===interior&&s.brandId==='samsung'))
+  const shownProducts=[...products.filter(p=>!p.isDemo),...(shownStores.find(s=>s.id==='store-1')?.brandId==='samsung'?samsung.snapshot?.products??[]:[])]
   const floors = useMemo(() => Array.from({ length: 5 }, (_, i) => i), [])
   return <>
     <color attach="background" args={['#e8e1d6']} /><fog attach="fog" args={['#e8e1d6', 42, 105]} />
@@ -143,11 +147,11 @@ export function Mall({ interior, onProduct, detailed, floor: currentFloor, trans
     {floors.filter(floor => Math.abs(floor-currentFloor) <= (detailed ? 1 : 0) || floor===transitFloor).map((floor) => <group key={floor} position={[0, floor * floorHeight, 0]}>
       <GalleryFloor upper={floor>0}/>
       <Text font="/fonts/cormorant-garamond-latin-500-normal.woff" position={[-20.5, 2.6, -21.5]} fontSize={0.4} color="#544b3c" anchorX="left" anchorY="middle">{`ORBIT  /  LEVEL 0${floor + 1}`}</Text>
-      {stores.filter((store) => store.floor === floor + 1).map((store) => <Storefront key={store.id} visualDetail={floor === currentFloor} store={store} storefront={storefronts[store.id]} product={products.find((item) => item.storeId === store.id && !item.isDemo)} displayProducts={interior===store.id ? (products.some(p=>p.storeId===store.id&&!p.isDemo)?products.filter(p=>p.storeId===store.id&&!p.isDemo):storefronts[store.id]?.ownerId?[]:demoAssortment(store.id)) : []} onProduct={onProduct} active={selectedStore === store.id} onSelect={() => onSelectStore(store.id)} />)}
+      {shownStores.filter((store) => store.floor === floor + 1).map((store) => <Storefront key={store.id} visualDetail={floor === currentFloor} store={store} storefront={storefronts[store.id]} product={shownProducts.find((item) => item.storeId === store.id && !item.isDemo)} displayProducts={interior===store.id ? shownProducts.filter(p=>p.storeId===store.id) : []} onProduct={onProduct} active={selectedStore === store.id} onSelect={() => onSelectStore(store.id)} />)}
       {floor % 2 === 0 && <CoinPickup id={`hidden-coin-${floor + 1}`} collected={collectedCoinIds.includes(`hidden-coin-${floor + 1}`)} onCollect={onCollectCoin} />}
       {floor < 4 && <><Escalator position={[-2, 0, 9]} /><Escalator position={[1, 0, 9]} reverse /><mesh position={[-14, 1.4, -4]}><boxGeometry args={[2.5, 2.8, 2.5]} /><meshStandardMaterial color="#7da1bb" metalness={0.75} roughness={0.2} transparent opacity={0.65} /></mesh></>}
     </group>)}
-    {(['atrium','escalator'] as const).map((slot) => { const placement=promoSlots.find((item)=>item.slot_key===slot); const store=stores.find((item)=>item.id===placement?.store_id); return <PromoStand key={slot} store={store} slot={slot}/> })}
+    {(['atrium','escalator'] as const).map((slot) => { const placement=promoSlots.find((item)=>item.slot_key===slot); const store=shownStores.find((item)=>item.id===placement?.store_id); return <PromoStand key={slot} store={store} slot={slot}/> })}
     {!detailed && currentFloor>0 && transitFloor!==currentFloor-1 && <group position={[0,(currentFloor-1)*floorHeight,0]}><Escalator position={[-2,0,9]}/><Escalator position={[1,0,9]} reverse/></group>}
     <RepeatedColumns />
     {Array.from({length:9},(_,i)=><mesh key={'cross-'+i} position={[0,24.9,(i-4)*6]}><boxGeometry args={[48,.18,.08]}/><meshStandardMaterial color="#d3ccbe" roughness={.3} metalness={.5}/></mesh>)}
