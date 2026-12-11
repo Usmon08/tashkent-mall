@@ -136,4 +136,9 @@
 .google-signin {width:100%;min-height:48px;background:#fff;color:#292929;border:1px solid #c2b8a8;border-radius:6px;font-weight:600;cursor:pointer}
 .auth-divider {text-align:center;color:#d3c7b3;font-size:13px;margin:16px 0}
 .auth-card small {color:#d3c7b3}.auth-card button:disabled {opacity:.55;cursor:default}
+.product-image img {object-fit:contain;background:#f0ece4}
+.product-image-empty {display:grid;place-items:center;min-height:140px;height:100%;padding:16px;background:#e9e2d6;color:#5c5348;font-size:13px;text-align:center}
+.product-photo-preview {margin:0;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:12px;background:#eee8dd;color:#514537}
+.product-photo-preview img {display:block;max-width:100%;width:100%;min-height:0;flex:1;object-fit:contain}
+.product-photo-preview figcaption {flex:none;font-size:12px;line-height:1.4;text-align:center}
 
