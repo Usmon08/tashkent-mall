@@ -131,3 +131,11 @@
 @media(max-width:600px){.camera-actions {left:76px;top:124px;max-width:calc(100vw - 90px)}.product-viewer {height:240px}.product-detail-modal .product-card{grid-template-columns:90px 1fr}}
 
 @media(max-width:600px){.app-shell .social-controls{top:190px;margin-top:0}.camera-actions{top:120px;max-width:calc(100vw - 90px)}.camera-actions button{padding:6px 9px;font-size:11px}}
+
+.auth-tabs {display:flex;gap:8px;margin:18px 0}
+.auth-tabs button {flex:1;min-height:44px;border:1px solid #8f7e63;border-radius:6px;background:transparent;cursor:pointer}
+.auth-tabs button[aria-selected=true] {background:#dec69d;color:#2e291f}
+.google-signin {width:100%;min-height:48px;background:#fff;color:#292929;border:1px solid #c2b8a8;border-radius:6px;font-weight:600;cursor:pointer}
+.auth-divider {text-align:center;color:#d3c7b3;font-size:13px;margin:16px 0}
+.auth-card small {color:#d3c7b3}.auth-card button:disabled {opacity:.55;cursor:default}
+
