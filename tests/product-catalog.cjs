@@ -1,16 +1,17 @@
-const path=require('path'),assert=require('assert/strict');
+const fs=require('fs'),path=require('path'),assert=require('assert/strict');
 const {chromium}=require(process.env.ORBIT_PLAYWRIGHT_PATH||'playwright-core');
+const catalog=JSON.parse(fs.readFileSync('public/catalog/samsung-uz.json','utf8'));
 (async()=>{const b=await chromium.launch({channel:'msedge',args:['--enable-unsafe-swiftshader']});try{for(const width of [1280,390]){
- const p=await b.newPage({viewport:{width,height:844}}),errors=[];p.on('pageerror',e=>errors.push(e.message));
+ const p=await b.newPage({viewport:{width,height:844}}),errors=[],requests=[];p.on('pageerror',e=>errors.push(e.message));
  await p.addInitScript(()=>{localStorage.setItem('orbit-candidate-guest-v1',JSON.stringify({character:'Jamshid'}));localStorage.setItem('orbit.scene-quality','low')});
- await p.route('**/*',r=>{const u=new URL(r.request().url());if(u.hostname==='images.unsplash.com')return r.fulfill({contentType:'image/svg+xml',headers:{'Access-Control-Allow-Origin':'*'},body:'<svg xmlns="http://www.w3.org/2000/svg" width="160" height="240"><rect width="160" height="240" fill="#426e93"/></svg>'});if(u.hostname!=='mall.test')return r.abort();return r.fulfill({path:path.join('dist',u.pathname==='/'?'index.html':u.pathname),contentType:({'.html':'text/html','.js':'application/javascript','.css':'text/css','.woff':'font/woff'})[path.extname(u.pathname)]||'text/html'})});
- await p.goto('http://mall.test');await p.locator('.store-card').first().waitFor();
- for(let index=0;index<12;index++){
-  await p.locator('.store-card').first().click();const card=p.locator('.store-modal .product-card').nth(index),name=await card.locator('h3').textContent(),image=await card.locator('img').getAttribute('src');
-  await card.getByRole('button',{name:'Rasmni ko‘rish',exact:true}).click();await p.locator('.product-photo-preview img').waitFor();
-  assert.equal(await p.locator('.product-photo-preview img').getAttribute('src'),image);assert.equal(await p.locator('.product-photo-preview img').getAttribute('alt'),name);assert.equal(await p.locator('.product-viewer canvas').count(),0);assert.equal(await p.locator('a.order-button').count(),0);
-  await p.getByRole('button',{name:'Yopish',exact:true}).click();
- }
- await p.locator('.store-card').first().click();await p.getByRole('button',{name:'Do‘kon ichiga 3D kirish'}).click();await p.waitForTimeout(500);assert.deepEqual(errors,[]);
- console.log('PASS',width,'all 12 catalog cards match enlarged image/name, no fake model canvas, demo orders blocked, 3D store entry intact');await p.close();
+ await p.route('**/*',r=>{const u=new URL(r.request().url());requests.push(u.href);if(u.hostname==='images.samsung.com')return r.fulfill({contentType:'image/svg+xml',headers:{'Access-Control-Allow-Origin':'*'},body:'<svg xmlns="http://www.w3.org/2000/svg" width="160" height="240"><rect width="160" height="240" fill="#426e93"/></svg>'});if(u.hostname!=='mall.test')return r.abort();return r.fulfill({path:path.join('dist',u.pathname==='/'?'index.html':u.pathname),contentType:({'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json','.woff':'font/woff'})[path.extname(u.pathname)]||'text/html'})});
+ await p.goto('http://mall.test');await p.locator('.store-card').first().waitFor();assert.equal(await p.locator('.store-card').first().locator('b').textContent(),'Samsung');assert(!requests.some(u=>u.endsWith('samsung-uz.json')));
+ await p.locator('.store-card').first().click();await p.locator('.product-card').first().waitFor();assert.equal(await p.locator('.product-card').count(),24);
+ await p.locator('.brand-catalog-info').getByText(`${catalog.products.length} model varianti`,{exact:false}).waitFor();await p.locator('.catalog-pagination').getByRole('button',{name:'Keyingi'}).click();assert.equal(await p.locator('.product-card h3').first().textContent(),catalog.products[24].name);
+ const input=p.getByPlaceholder('Nom yoki model kodi'),item=catalog.products[0];await input.fill(item.description.split(' · ')[0]);await p.waitForTimeout(200);assert.equal(await p.locator('.product-card').count(),1);const card=p.locator('.product-card');assert.equal(await card.locator('a.order-button').getAttribute('href'),item.orderUrl);assert((await card.locator('strong').textContent()).includes('Narx Samsung saytida'));
+ const image=await card.locator('img').getAttribute('src');await card.getByRole('button',{name:'Rasmni ko‘rish',exact:true}).click();await p.locator('.product-photo-preview img').waitFor();assert.equal(await p.locator('.product-photo-preview img').getAttribute('src'),image);assert.equal(await p.locator('.product-viewer canvas').count(),0);
+ await p.getByRole('button',{name:'Yopish',exact:true}).click();await p.locator('.store-card').nth(1).click();await p.locator('.store-modal').getByText('Bu brend katalogi hali ulanmagan.',{exact:true}).waitFor();assert.equal(await p.locator('.product-card').count(),0);
+ await p.getByRole('button',{name:'Yopish',exact:true}).click();await p.locator('.store-card').first().click();await input.fill('');await p.locator('.catalog-controls select').selectOption(catalog.products[0].catalogSource.category);assert(await p.locator('.product-card').count()>0);
+ await p.screenshot({path:`.vercel/brands-${width}.png`});await p.getByRole('button',{name:'Do‘kon ichiga 3D kirish'}).click();await p.waitForTimeout(700);assert.deepEqual(errors,[]);
+ console.log('PASS',width,'lazy catalogue, pagination, search, filters, source links, matching photos, unconnected brands, 3D entry');await p.close();
 }}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)});
