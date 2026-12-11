@@ -10,3 +10,5 @@ export function productImages(product: Product) {
   return [...new Set([product.imageUrl,...(product.galleryUrls ?? [])].map(httpUrl).filter((url):url is string=>!!url&&!/\.glb(?:[?#]|$)/i.test(url)))]
 }
 export function orderLink(product: Product) { return product.isDemo?null:httpUrl(product.orderUrl) }
+
+export function productPrice(product:Product) { return product.priceKnown===false?'Narx Samsung saytida':`${Math.round(product.price*(100-(product.discountPercent??0))/100).toLocaleString('uz-UZ')} ${product.currency==='UZS'?'so‘m':'COIN'}` }
