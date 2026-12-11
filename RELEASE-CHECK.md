@@ -125,6 +125,14 @@ Supabase public settings o'qildi — email yoqilgan, signup ruxsat etilgan, Goog
 on_auth_user_created_profile triggeri mavjudligi faqat o'qish bilan tekshirildi.
 Google Cloud OAuth Client va Supabase Google konfiguratsiyasi hali ulanmagan.
 Ushbu tashqi sozlama uchun boshqaruv kirishi kerak. Jonli konfiguratsiya va foydalanuvchilar o'zgartirilmagan.
+# Visual realism pass — 2026-12-12
+
+Replaced box torsos and footwear with shaped, rounded geometry; added facial, collar, button, belt and joint details while preserving all eight identities and independent walk animation. Added a soft contact footprint, restrained body sway and a narrower 58-degree camera. These remain lightweight procedural/stylized avatars, not scanned photoreal humans.
+
+Store windows now contain volumetric mannequins/category displays behind reflective glass. Marble veining, wood grain, shelf lighting, metallic trims, glass balustrades and instanced foliage enrich the scene. A locally generated lighting environment is used above low quality; it does not download HDR files. Moving escalator steps use InstancedMesh. Extra window merchandise is limited to the current floor. Added collision volumes for the new window plinths.
+
+Validation: TypeScript/Vite production build; all 60 entrance/exit/obstacle checks; desktop 1280 and mobile 390 store entry, walking, first/third-person camera, product viewer and exit; all five floor selectors and keyboard/joystick inputs, no page errors. An older fixed-duration escalator test failed; a coordinate-driven local fixture then verified ascent to (-2,13.7) on floor 2 and descent to (1,4.3) on floor 1. Screenshots were inspected locally. Hardware mobile FPS and live multiplayer performance were not measured.
+
 # Shared commerce reliability — 2026-12-11
 
 Public visitors now load the seller catalog and store availability from Supabase. Guest caches cannot provide balances or ownership in hosted mode. Signed-in/offline and guest commerce mutations fail closed; local-only demonstrations stay explicitly separate. Invalid prices and unsafe product URLs are rejected before submission. Catalog refresh uses Realtime notifications when published, with a 60-second visible-page fallback and refresh on reconnect/focus. Claimed stores without products show an empty catalog instead of fabricated demo inventory.
