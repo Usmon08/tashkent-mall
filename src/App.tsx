@@ -1,5 +1,5 @@
 import { rotationFor } from './navigation'
-import { modelLink, orderLink } from './StoreProducts'
+import { modelLink, orderLink, productImages } from './productMedia'
 import UserAccess from './UserAccess'
 import { ErrorBoundary } from './ErrorBoundary'
 import type { SceneQuality } from './MallCanvas'
@@ -59,11 +59,12 @@ function StoreModal({ storeId, currentFloor, onClose, onManage, onEnter, onInspe
 function ProductCard({ product, onInspect }: { product: Product; onInspect?:()=>void }) {
   const mall = useMallStore()
   const [image, setImage] = useState(0)
-  const gallery = [product.imageUrl, ...(product.galleryUrls ?? []).filter(url=>!/\.glb(?:[?#]|$)/i.test(url))].filter(Boolean)
+  const [failedImage,setFailedImage]=useState<string|null>(null)
+  const gallery = productImages(product), currentImage=gallery.length?gallery[image%gallery.length]:undefined
   const discount = product.discountPercent ?? 0, discounted = Math.round(product.price * (100 - discount) / 100)
   const href = orderLink(product)
-  return <article className="product-card"><div className="product-image"><img src={gallery[image] || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=800&q=80'} alt={product.name} loading="lazy"/>{discount > 0 && <span className="discount-tag">-{discount}%</span>}<span>{product.currency === 'COIN' ? 'COIN' : 'SO‘M'}</span>{gallery.length > 1 && <button className="gallery-next" onClick={() => setImage((image + 1) % gallery.length)} aria-label="Keyingi rasm">›</button>}</div>
-    <div className="product-info"><h3>{product.name}</h3><p>{product.description}</p><strong>{discount > 0 && <del>{product.price.toLocaleString('uz-UZ')}</del>} {discounted.toLocaleString('uz-UZ')} {product.currency === 'COIN' ? 'COIN' : 'so‘m'}</strong>{onInspect && <button className="soft-button" onClick={onInspect}>3D ko‘rish</button>}{!href ? <span className="demo-note">{product.isDemo?'DEMO · Buyurtma qabul qilinmaydi':'Sotuvchi buyurtma havolasini hali kiritmagan'}</span> : <a className="primary-button order-button" href={href} target="_blank" rel="noreferrer" onClick={() => { void mall.trackEvent(product.storeId, 'product_click', product.id); void mall.trackEvent(product.storeId, 'order_click', product.id) }}>Buyurtma berish <ExternalLink size={14}/></a>}</div>
+  return <article className="product-card"><div className="product-image">{currentImage&&failedImage!==currentImage?<img src={currentImage} alt={product.name} loading="lazy" onError={()=>setFailedImage(currentImage)}/>:<div className="product-image-empty">{currentImage?'Rasm ochilmadi':'Rasm kiritilmagan'}</div>}{discount > 0 && <span className="discount-tag">-{discount}%</span>}<span>{product.currency === 'COIN' ? 'COIN' : 'SO‘M'}</span>{gallery.length > 1 && <button className="gallery-next" onClick={() => setImage((image + 1) % gallery.length)} aria-label="Keyingi rasm">›</button>}</div>
+    <div className="product-info"><h3>{product.name}</h3><p>{product.description}</p><strong>{discount > 0 && <del>{product.price.toLocaleString('uz-UZ')}</del>} {discounted.toLocaleString('uz-UZ')} {product.currency === 'COIN' ? 'COIN' : 'so‘m'}</strong>{onInspect && <button className="soft-button" onClick={onInspect}>{modelLink(product)?'3D ko‘rish':'Rasmni ko‘rish'}</button>}{!href ? <span className="demo-note">{product.isDemo?'DEMO · Buyurtma qabul qilinmaydi':'Sotuvchi buyurtma havolasini hali kiritmagan'}</span> : <a className="primary-button order-button" href={href} target="_blank" rel="noreferrer" onClick={() => { void mall.trackEvent(product.storeId, 'product_click', product.id); void mall.trackEvent(product.storeId, 'order_click', product.id) }}>Buyurtma berish <ExternalLink size={14}/></a>}</div>
   </article>
 }
 
@@ -297,7 +298,7 @@ function MallExperience() {
     {mall.syncError && <button className="sync-error" onClick={mall.clearSyncError}>{mall.syncError}<X size={14}/></button>}
     {adminAccess && <Suspense fallback={null}><AdminAccess onClose={() => setAdminAccess(false)}/></Suspense>}
     {showRules && <Modal onClose={() => setShowRules(false)}><h2>Savdo qoidalari</h2><p>Mahsulot narxi, tavsifi va buyurtma havolasini do‘kon egasi joylaydi. Buyurtma berishdan oldin yetkazish va qaytarish shartlarini sotuvchi bilan aniqlashtiring.</p><h3>Do‘kon egalari uchun</h3><p>Haqiqiy mahsulot ma’lumotlarini kiriting va foydalanish huquqingiz bo‘lgan rasmlarni joylang.</p></Modal>}
-    {inspected && <Modal className="product-detail-modal" onClose={()=>setInspected(null)}><h2>{inspected.name}</h2><Suspense fallback={<p>3D yuklanmoqda…</p>}><ProductViewer product={inspected} category={stores.find(store=>store.id===inspected.storeId)?.category??'Uy uchun'}/></Suspense><p className="viewer-instruction">Barmoq yoki sichqoncha bilan aylantiring, masshtabni o‘zgartiring.</p><ProductCard product={inspected}/></Modal>}
+    {inspected && <Modal className="product-detail-modal" onClose={()=>setInspected(null)}><h2>{inspected.name}</h2><Suspense fallback={<p>3D yuklanmoqda…</p>}><ProductViewer product={inspected} category={stores.find(store=>store.id===inspected.storeId)?.category??'Uy uchun'}/></Suspense><p className="viewer-instruction">{modelLink(inspected)?'Barmoq yoki sichqoncha bilan aylantiring, masshtabni o‘zgartiring.':'Bu mahsulotning asl rasmi. Hajmli ko‘rish uchun sotuvchi mos 3D model biriktirishi kerak.'}</p><ProductCard product={inspected}/></Modal>}
     {modal === 'store'   && selected && <StoreModal currentFloor={floor} onEnter={()=>enterStore(selected)} onInspect={product=>{setModal(null);setInspected(product)}} storeId={selected} onClose={() => setModal(null)} onManage={() => setModal('admin')}/>}{modal === 'search' && <SearchModal onClose={() => setModal(null)} onOpenStore={openStore} floor={floor}/>}
     {modal === 'tasks' && <TasksModal onClose={() => setModal(null)}/>}{modal === 'cosmetics' && <CosmeticsModal onClose={() => setModal(null)}/>}{modal === 'profile' && <ProfileModal onClose={() => setModal(null)}/>}{modal === 'admin' && <AdminModal onClose={() => setModal(null)} initialStoreId={selected}/>}{modal === 'stats' && statsStoreId && <StatsModal storeId={statsStoreId} onClose={() => setModal('admin')}/>}
   </main>
