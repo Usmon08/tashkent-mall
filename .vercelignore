@@ -8,5 +8,6 @@ dist-auth-test
 preview-*.png
 shop-*.png
 mebella-*.png
-escalator-check.png
+escalator-*.png
 publish-manifest.json
+tests/
