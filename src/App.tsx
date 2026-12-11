@@ -331,7 +331,18 @@ export default function App() {
       setAccessOpen(false)
     }
     const {data}=supabase.auth.onAuthStateChange((_event,session)=>{received=true;accept(session)})
-    void supabase.auth.getSession().then(result=>{if(!received) accept(result.data.session)})
+    void supabase.auth.getSession().then(result=>{
+      if(disposed) return
+      const url=new URL(location.href)
+      const hash=new URLSearchParams(url.hash.slice(1))
+      if(result.error || url.searchParams.has('error') || hash.has('error')) {
+        setError('Akkauntni tasdiqlash yakunlanmadi. Kirish oynasidan qayta urining.')
+      }
+      if(!received) accept(result.data.session)
+      for(const key of ['code','error','error_code','error_description']) url.searchParams.delete(key)
+      if(hash.has('error')||hash.has('access_token')) url.hash=''
+      history.replaceState(history.state,'',url.pathname+url.search+url.hash)
+    })
     return ()=>{disposed=true;data.subscription.unsubscribe()}
   },[])
   return <>
@@ -351,3 +362,4 @@ export default function App() {
     {accessOpen && <UserAccess onClose={()=>setAccessOpen(false)}/>}
   </>
 }
+
