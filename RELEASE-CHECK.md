@@ -125,4 +125,9 @@ Supabase public settings o'qildi — email yoqilgan, signup ruxsat etilgan, Goog
 on_auth_user_created_profile triggeri mavjudligi faqat o'qish bilan tekshirildi.
 Google Cloud OAuth Client va Supabase Google konfiguratsiyasi hali ulanmagan.
 Ushbu tashqi sozlama uchun boshqaruv kirishi kerak. Jonli konfiguratsiya va foydalanuvchilar o'zgartirilmagan.
+# Shared commerce reliability — 2026-12-11
+
+Public visitors now load the seller catalog and store availability from Supabase. Guest caches cannot provide balances or ownership in hosted mode. Signed-in/offline and guest commerce mutations fail closed; local-only demonstrations stay explicitly separate. Invalid prices and unsafe product URLs are rejected before submission. Catalog refresh uses Realtime notifications when published, with a 60-second visible-page fallback and refresh on reconnect/focus. Claimed stores without products show an empty catalog instead of fabricated demo inventory.
+
+Verified with synthetic browser fixtures at 1280px and 390px: public reads without profile access, poisoned guest-cache rejection, guest/offline write blocking, server-derived ownership, negative-price rejection, and catalog refresh. Live metadata inspection confirmed RLS on core tables and nickname-only authenticated profile updates. No live database rows or migrations were changed. These checks do not establish payment-provider readiness or replace server-side authorization. `create_payment_request` currently records a request, not a completed payment; automatic merchant billing/settlement remains unconnected.
 
