@@ -1,4 +1,5 @@
 import { stores, type Store } from './types'
+import { escalator } from './escalators'
 
 export function rotationFor(store: Store) {
   const [x,,z] = store.position
@@ -32,7 +33,9 @@ export function canWalk(x: number,z: number,floor: number) {
     if(furniture.some(item=>Math.abs(p.x-item.x)<item.w/2+radius && Math.abs(p.z-item.z)<item.d/2+radius)) return false
     return true
   }
-  if(floor>0 && Math.abs(z)<8.4 && Math.abs(x)>3.6 && Math.abs(x)<12.4) return false
+  if(floor>0 && Math.abs(z)<8.4 && Math.abs(x)>4.6 && Math.abs(x)<12.4) return false
+  // The escalator shaft is an actual opening; only a boarded passenger crosses it.
+  if(x>escalator.openingLeft-.27 && x<escalator.openingRight+.27 && z>escalator.slopeStart-.27 && z<escalator.openingEnd+.27) return false
   // Planters, benches, columns, promotion boards, lift and escalator handrails.
   for(const a of [-12,12]) {
     if(Math.hypot(x-a,z+12)<.95) return false
