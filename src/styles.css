@@ -52,7 +52,8 @@
 .gallery-nav {position:absolute;left:var(--edge);top:calc(82px + var(--tg-safe-top,0px));z-index:8;display:grid;justify-items:start;gap:8px}
 .service-toggle,.chat-toggle {background:var(--ink);color:var(--paper);border:1px solid #817764;border-radius:8px}
 .service-toggle,.app-shell .chat-toggle {display:flex;align-items:center;gap:8px;padding:0 12px;min-height:44px;cursor:pointer;font-size:13px}
-#mall-services {position:absolute;left:calc(100% + 8px);bottom:0;width:175px;padding:6px;background:var(--ink);border-radius:8px}
+.gallery-nav {z-index:12}
+#mall-services {position:absolute;left:0;top:calc(100% + 8px);bottom:auto;width:175px;max-height:calc(100dvh - 170px);overflow-y:auto;padding:6px;background:var(--ink);border-radius:8px}
 .quick-actions {margin:0}.quick-actions button {min-height:44px;font-size:13px;color:var(--paper)}.quick-actions button svg {color:var(--brass)}
 .app-shell .social-controls {right:var(--edge);top:calc(82px + var(--tg-safe-top,0px))}
 .app-shell .live-chat {top:calc(186px + var(--tg-safe-top,0px));max-height:50dvh}
