@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { supabase, authRedirectUrl, googleAuthAvailable } from './lib/supabase'
 
 type Mode = 'login' | 'register'
-export default function UserAccess({ onClose }: { onClose: () => void }) {
+export default function UserAccess({ onClose, required=false }: { onClose: () => void; required?:boolean }) {
   const [mode,setMode]=useState<Mode>('login')
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
@@ -30,8 +30,9 @@ export default function UserAccess({ onClose }: { onClose: () => void }) {
     } finally {setBusy(false)}
   }
   return <div className="modal-backdrop"><section className="modal-card auth-card" role="dialog" aria-modal="true" aria-label="Foydalanuvchi kirishi">
-    <button className="modal-close" aria-label="Yopish" onClick={onClose} disabled={busy}>×</button>
+    {!required&&<button className="modal-close" aria-label="Yopish" onClick={onClose} disabled={busy}>×</button>}
     <h2>{mode==='login'?'Mallga kirish':'Ro‘yxatdan o‘tish'}</h2>
+    {required&&<p className="auth-required-note">Mallga kirish uchun hisobingizga kiring yoki ro‘yxatdan o‘ting.</p>}
     <div className="auth-tabs" role="tablist" aria-label="Kirish usuli">
       <button type="button" role="tab" aria-selected={mode==='login'} disabled={busy} onClick={()=>changeMode('login')}>Kirish</button>
       <button type="button" role="tab" aria-selected={mode==='register'} disabled={busy} onClick={()=>changeMode('register')}>Ro‘yxatdan o‘tish</button>
@@ -79,11 +80,10 @@ export default function UserAccess({ onClose }: { onClose: () => void }) {
       <label>Email<input name="email" type="email" autoComplete="username" value={email} onChange={event=>setEmail(event.target.value)} required disabled={busy}/></label>
       <label>Parol<input name="password" type="password" autoComplete={mode==='register'?'new-password':'current-password'} minLength={mode==='register'?8:undefined} required disabled={busy}/></label>
       {mode==='register'&&<><small>Kamida 8 ta belgidan iborat parol tanlang.</small><label>Parolni takrorlang<input name="confirm" type="password" autoComplete="new-password" minLength={8} required disabled={busy}/></label></>}
-      {!supabase&&<p role="status">Bu muhitda akkaunt ulanishi sozlanmagan. Mehmon sifatida mallni sinashingiz mumkin.</p>}
+      {!supabase&&<p role="status">Kirish xizmati bu muhitda sozlanmagan. Administrator sozlamalarni tekshirishi kerak.</p>}
       {error&&<p role="alert">{error}</p>}
       {message&&<p role="status">{message}</p>}
       <button className="primary-button" disabled={!supabase||busy}>{busy?'Kutilmoqda…':mode==='register'?'Ro‘yxatdan o‘tish':'Kirish'}</button>
     </form>
   </section></div>
 }
-
