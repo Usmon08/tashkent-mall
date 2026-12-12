@@ -34,10 +34,11 @@ export default function UserAccess({ onClose, required=false }: { onClose: () =>
     <h2>{mode==='login'?'Mallga kirish':'Ro‘yxatdan o‘tish'}</h2>
     {required&&<p className="auth-required-note">Mallga kirish uchun hisobingizga kiring yoki ro‘yxatdan o‘ting.</p>}
     <div className="auth-tabs" role="tablist" aria-label="Kirish usuli">
-      <button type="button" role="tab" aria-selected={mode==='login'} disabled={busy} onClick={()=>changeMode('login')}>Kirish</button>
       <button type="button" role="tab" aria-selected={mode==='register'} disabled={busy} onClick={()=>changeMode('register')}>Ro‘yxatdan o‘tish</button>
+      <button type="button" role="tab" aria-selected={mode==='login'} disabled={busy} onClick={()=>changeMode('login')}>Kirish</button>
     </div>
-    <button type="button" className="google-signin" disabled={!supabase || busy} onClick={()=>void google()}>Google orqali davom etish</button>
+    <button type="button" className="google-signin" disabled={!supabase || busy} onClick={()=>void google()}>Google orqali ro‘yxatdan o‘tish</button>
+    <p className="auth-required-note">Google hisobingiz bilan avval kirgan bo‘lsangiz, shu tugma orqali yana kirasiz.</p>
     <div className="auth-divider">yoki email bilan</div>
     <form key={mode} className="product-form" onSubmit={async event=>{
       event.preventDefault()
