@@ -1,0 +1,13 @@
+.env*
+.vercel
+node_modules
+dist
+dist-auth-test
+*-test.cjs
+*-check.cjs
+preview-*.png
+shop-*.png
+mebella-*.png
+escalator-*.png
+publish-manifest.json
+tests/

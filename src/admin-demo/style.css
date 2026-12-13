@@ -1,0 +1,18 @@
+html:has(.mebella-demo),body:has(.mebella-demo),#root:has(.mebella-demo){overflow:auto;height:auto;min-height:100%}
+.mebella-demo{min-height:100vh;background:#f3eee4;color:#292923;padding:24px;font:15px/1.5 "Segoe UI",sans-serif}
+.mebella-demo header{display:flex;justify-content:space-between;gap:12px;border-bottom:2px solid #b69c70;padding-bottom:16px}
+.mebella-demo header b{font:32px Georgia,serif;display:block}.mebella-demo header span{color:#74531e;font-weight:bold}
+.mebella-demo a{color:#504227}.mebella-demo nav,.demo-toolbar{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}
+.mebella-demo button,.mebella-demo input,.mebella-demo select{font:inherit;min-height:44px;border:1px solid #b5a58b;border-radius:6px;padding:8px 12px;background:#fffaf1;color:#2c2923}
+.mebella-demo button{cursor:pointer}.mebella-demo button:disabled{opacity:.45;cursor:default}
+.mebella-demo button[aria-current],.mebella-demo button[aria-pressed=true]{background:#40392e;color:#fff}
+.mebella-demo button:focus-visible,.mebella-demo input:focus-visible,.mebella-demo select:focus-visible{outline:3px solid #176baf;outline-offset:2px}
+.demo-slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin:16px 0}
+.demo-slots button{text-align:left}.demo-slots span,.demo-slots small{display:block}
+.mebella-demo section{border:1px solid #cdbfa8;padding:18px;border-radius:8px;background:#fffaf4;margin:12px 0}
+.mebella-demo h1{font:32px Georgia,serif}.mebella-demo h2{font-size:19px}
+.mebella-demo form{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:14px 0}
+.mebella-demo label{display:grid;gap:4px}.mebella-demo input[type=checkbox]{min-height:24px;width:24px}
+.demo-records{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.demo-records button{margin:4px}.demo-audit{overflow-wrap:anywhere;padding-left:22px}
+@media(max-width:600px){.mebella-demo{padding:12px}.mebella-demo header{display:block}.demo-slots{grid-template-columns:repeat(2,minmax(0,1fr))}.demo-slots button{padding:8px;font-size:12px}.mebella-demo form>*{max-width:100%}}

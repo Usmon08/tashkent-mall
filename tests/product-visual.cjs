@@ -1,0 +1,24 @@
+const fs=require('fs'),path=require('path'),assert=require('assert/strict');
+const {chromium}=require(process.env.ORBIT_PLAYWRIGHT_PATH||'playwright-core');
+function glb(){const bin=Buffer.alloc(36);[-.5,0,0,.5,0,0,0,1,0].forEach((n,i)=>bin.writeFloatLE(n,i*4));const doc={asset:{version:'2.0'},scene:0,scenes:[{nodes:[0]}],nodes:[{mesh:0}],meshes:[{primitives:[{attributes:{POSITION:0}}]}],buffers:[{byteLength:36}],bufferViews:[{buffer:0,byteLength:36}],accessors:[{bufferView:0,componentType:5126,count:3,type:'VEC3',min:[-.5,0,0],max:[.5,1,0]}]};let j=Buffer.from(JSON.stringify(doc));j=Buffer.concat([j,Buffer.alloc((4-j.length%4)%4,32)]);const h=Buffer.alloc(12),jh=Buffer.alloc(8),bh=Buffer.alloc(8);h.writeUInt32LE(0x46546c67);h.writeUInt32LE(2,4);h.writeUInt32LE(28+j.length+36,8);jh.writeUInt32LE(j.length);jh.writeUInt32LE(0x4e4f534a,4);bh.writeUInt32LE(36);bh.writeUInt32LE(0x004e4942,4);return Buffer.concat([h,jh,j,bh,bin])}
+(async()=>{
+ await require('esbuild').build({entryPoints:['tests/fixtures/product-visual.tsx'],outfile:'.vercel/product-visual.js',bundle:true,minify:true,format:'esm',jsx:'automatic',external:['/fonts/*'],define:{'import.meta.env':'{"PROD":true}','process.env.NODE_ENV':'"production"'}});
+ const b=await chromium.launch({channel:'msedge',args:['--enable-unsafe-swiftshader']});try{for(const width of [1280,390]){
+ const p=await b.newPage({viewport:{width,height:844}}),requests=new Set(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+ await p.route('**/*',r=>{const u=new URL(r.request().url());if(u.hostname==='assets.orbit.test'){
+  requests.add(u.pathname);if(u.pathname==='/nocors.svg'&&r.request().headers().origin)return r.abort();if(u.pathname==='/bag.glb')return r.fulfill({body:glb(),contentType:'model/gltf-binary',headers:{'Access-Control-Allow-Origin':'*'}});
+  if(u.pathname==='/broken.glb')return r.fulfill({status:404,body:'synthetic missing model',headers:{'Access-Control-Allow-Origin':'*'}});
+  const wide=u.pathname==='/shoe.svg';return r.fulfill({contentType:'image/svg+xml',headers:u.pathname==='/nocors.svg'?{}:{'Access-Control-Allow-Origin':'*'},body:`<svg xmlns="http://www.w3.org/2000/svg" width="${wide?300:180}" height="${wide?120:260}"><rect width="100%" height="100%" fill="${wide?'#b92222':'#164f9b'}"/><circle cx="60" cy="60" r="25" fill="white"/></svg>`});
+ }if(u.hostname!=='mall.test')return r.abort();if(u.pathname.startsWith('/fonts/'))return r.fulfill({path:path.join('public',u.pathname)});if(u.pathname.endsWith('.js'))return r.fulfill({path:'.vercel/product-visual.js',contentType:'application/javascript'});if(u.pathname.endsWith('.css'))return r.fulfill({path:'.vercel/product-visual.css',contentType:'text/css'});return r.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/fixture.css"><div id="root"></div><script type="module" src="/fixture.js"></script>'})});
+ await p.goto('http://mall.test');
+ for(const [id,image] of [['bag','bag.svg'],['shoe','shoe.svg']]){
+  await p.getByRole('button',{name:id,exact:true}).click();const viewer=p.locator('.product-viewer');await viewer.locator('img').waitFor();assert.equal(await viewer.locator('img').getAttribute('src'),'https://assets.orbit.test/'+image);assert.equal(await viewer.locator('canvas').count(),0);assert.equal(await viewer.locator('img').evaluate(e=>getComputedStyle(e).objectFit),'contain');await viewer.getByText('hajmli 3D model hali kiritilmagan',{exact:false}).waitFor();
+ }
+ await p.getByRole('button',{name:'model',exact:true}).click();await p.locator('.product-viewer canvas').waitFor();await p.waitForFunction(()=>!!document.querySelector('.product-viewer canvas'));await p.waitForTimeout(700);assert(requests.has('/bag.glb'));
+ await p.getByRole('button',{name:'broken',exact:true}).click();await p.locator('.product-viewer').getByText('3D model ochilmadi',{exact:false}).waitFor();assert.equal(await p.locator('.product-viewer img').getAttribute('src'),'https://assets.orbit.test/bag.svg');
+ await p.getByRole('button',{name:'empty',exact:true}).click();await p.locator('.product-viewer').getByText('Sotuvchi mahsulot rasmini hali kiritmagan.').waitFor();assert.equal(await p.locator('.product-viewer img').count(),0);
+ await p.getByRole('button',{name:'nocors',exact:true}).click();await p.locator('#shelf img[alt="No CORS fixture"]').waitFor({state:'attached'});assert.equal(await p.locator('#shelf img').getAttribute('src'),'https://assets.orbit.test/nocors.svg');
+ assert.deepEqual(errors,[]);assert([...requests].every(x=>['/bag.svg','/shoe.svg','/bag.glb','/broken.glb','/nocors.svg'].includes(x)));console.log('PASS',width,'matching photos, aspect ratio, correct product GLB, broken-model/empty-media fallback and non-CORS shelf photo');await p.close();
+ }}finally{await b.close()}
+})().catch(e=>{console.error(e);process.exit(1)});
+
